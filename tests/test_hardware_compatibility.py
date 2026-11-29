@@ -2847,8 +2847,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
             (window.width() - toast.width()) // 2,
         )
         self.assertEqual(
-            window.height() - (toast.y() + toast.height()),
-            24,
+            toast.y(),
+            (window.height() - toast.height()) // 2,
         )
 
         page.save_inputs_button.click()

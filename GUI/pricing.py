@@ -925,11 +925,7 @@ class PricingSettingsPage(QWidget):
             return
         self._save_toast.adjustSize()
         x = (self._save_toast_parent.width() - self._save_toast.width()) // 2
-        y = (
-            self._save_toast_parent.height()
-            - self._save_toast.height()
-            - 24
-        )
+        y = (self._save_toast_parent.height() - self._save_toast.height()) // 2
         self._save_toast.move(max(0, x), max(0, y))
 
     def _inputs_changed(self) -> None:
