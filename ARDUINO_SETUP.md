@@ -36,10 +36,10 @@ its own serial port and expects a different scan format.
 
 The bundled camera YOLO model currently contains `broken`, `double`, `flat`,
 `germinated`, `good`, `insect_damage`, `moldy`, and `foreign object`. It does
-not contain `slaty`; Dashboard reports a model-coverage warning for this
-missing bean class. Use weights trained with all eight bean categories before
-relying on complete camera classification. Class-name coverage does not prove
-classification accuracy.
+not contain `slaty`. The `SLATY` category is handled by the NIR model and is
+not required for camera-model coverage. Dashboard still reports warnings when
+camera bean categories or foreign-object detection are missing. Class-name
+coverage does not prove classification accuracy.
 
 Use the D30 output only as a **logic-level driver control** for the conveyor.
 Do not connect a DC motor directly to the Mega. Use a motor driver or

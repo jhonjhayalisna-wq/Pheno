@@ -2143,7 +2143,7 @@ class Dashboard(QWidget):
         missing_categories = [
             category
             for category in QUALITY_CATEGORIES
-            if category not in present_categories
+            if category != "SLATY" and category not in present_categories
         ]
         missing_foreign_object = not any(
             is_foreign_object_category(class_name)

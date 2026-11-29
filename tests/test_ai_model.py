@@ -177,7 +177,7 @@ class AiModelIntegrationTests(unittest.TestCase):
         class FakeController:
             camera_usage_enabled = True
             ai_model_error = ""
-            ai_model_warning = "Camera model is missing bean classes: SLATY."
+            ai_model_warning = "Camera model is missing bean classes: BROKEN."
 
             def set_camera_usage_button(self, _button):
                 pass
@@ -188,7 +188,7 @@ class AiModelIntegrationTests(unittest.TestCase):
         page = SettingsPage(camera_controller=FakeController())
         save_state = page.findChild(QLabel, "settings_save_state")
 
-        self.assertIn("SLATY", save_state.text())
+        self.assertIn("BROKEN", save_state.text())
         page.port_refresh_timer.stop()
         page.close()
 
@@ -499,7 +499,7 @@ class AiModelIntegrationTests(unittest.TestCase):
         dashboard.arduino_timer.stop()
         dashboard.close()
 
-    def test_dashboard_warns_when_model_omits_a_bean_category(self):
+    def test_dashboard_does_not_warn_when_model_omits_nir_only_slaty(self):
         class FakeModel:
             names = {
                 0: "broken",
@@ -525,7 +525,38 @@ class AiModelIntegrationTests(unittest.TestCase):
             log_result=False,
         )
 
-        self.assertIn("SLATY", dashboard.ai_model_warning)
+        self.assertEqual(dashboard.ai_model_warning, "")
+        dashboard.arduino_timer.stop()
+        dashboard.close()
+
+    def test_dashboard_warns_when_model_omits_a_camera_bean_category(self):
+        class FakeModel:
+            names = {
+                0: "double",
+                1: "flat",
+                2: "germinated",
+                3: "good",
+                4: "insect_damage",
+                5: "moldy",
+                6: "slaty",
+                7: "foreign object",
+            }
+
+        with patch(
+            "GUI.dashboard.load_yolo_model",
+            return_value=(None, bundled_model_file()),
+        ):
+            with patch.object(Dashboard, "update_arduino_status"):
+                dashboard = Dashboard()
+
+        dashboard._activate_ai_model(
+            FakeModel(),
+            bundled_model_file(),
+            log_result=False,
+        )
+
+        self.assertIn("BROKEN", dashboard.ai_model_warning)
+        self.assertNotIn("SLATY", dashboard.ai_model_warning)
         self.assertNotIn(
             "foreign-object detection",
             dashboard.ai_model_warning,
