@@ -4014,6 +4014,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
             [batch["weight"] for batch in dashboard.completed_batches],
             [201.0],
         )
+        self.assertEqual(dashboard.batch_weight_value.text(), "0")
+        self.assertEqual(dashboard.foreign_object_count_value.text(), "0")
+        self.assertEqual(dashboard.good_weight_value.text(), "0.00")
+        self.assertEqual(dashboard.bean_count_value.text(), "0")
 
         send_serial_lines(
             b"BEAN_COUNT: 5\n"
@@ -4022,6 +4026,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(raw_weight_readings[-1], 250.0)
         self.assertEqual(dashboard.good_weight_grams, 250.0)
         self.assertEqual(dashboard.current_batch_weight_grams, 201.0)
+        self.assertEqual(dashboard.batch_weight_value.text(), "0")
         self.assertEqual(page.total_weight_value.text(), "201.00 g")
         self.assertEqual(
             [batch["weight"] for batch in dashboard.completed_batches],

@@ -644,9 +644,10 @@ class Dashboard(QWidget):
                         self.good_weight_grams = weight_grams
                         self._update_batch_weight(weight_grams)
                         self.weight_readings_changed.emit(weight_grams)
-                        self.update_batch_weight_value(
-                            self.current_batch_weight_grams
-                        )
+                        if self.system_running:
+                            self.update_batch_weight_value(
+                                self.current_batch_weight_grams
+                            )
                         self.current_weight_changed.emit(weight_kg)
                         self.emit_bean_data_update()
                         self._set_arduino_status(
@@ -794,6 +795,7 @@ class Dashboard(QWidget):
             ""
         )
         self.emit_bean_data_update()
+        self._reset_current_batch_live_display()
 
     def _finalize_batch_totals(self) -> None:
         if self.batches_processed == 0:
@@ -835,6 +837,12 @@ class Dashboard(QWidget):
         )
 
         self.update_all_batches_totals_display()
+
+    def _reset_current_batch_live_display(self) -> None:
+        self.batch_weight_value.setText("0")
+        self.foreign_object_count_value.setText("0")
+        self.good_weight_value.setText("0.00")
+        self.bean_count_value.setText("0")
 
     def _update_system_controls(self, status: str) -> None:
         self.start_system_button.setEnabled(not self.system_running)
