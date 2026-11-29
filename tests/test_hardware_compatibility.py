@@ -1294,6 +1294,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "pns_score": 80,
                 "moisture": None,
                 "total_value": 0.0,
+                "pns_grade": "A",
                 "grade_counts": {"A": 4, "B": 3, "C": 0},
                 "defect_counts": dict(empty_defects),
             },
@@ -1306,6 +1307,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "pns_score": 80,
                 "moisture": None,
                 "total_value": 0.0,
+                "pns_grade": "A",
                 "grade_counts": {"A": 3, "B": 2, "C": 0},
                 "defect_counts": dict(empty_defects),
             },
@@ -1356,6 +1358,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "weight_grams": 7500,
                 "total_value": 500,
                 "quality_counts": {},
+                "pns_grade_counts": {"A": 1, "B": 2, "C": 1},
             }
 
             dashboard = Dashboard()
@@ -1382,6 +1385,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "weight_grams": 12500.5,
                 "total_value": 930.25,
                 "quality_counts": {"GOOD": 14, "MOLDY": 7},
+                "pns_grade_counts": {"A": 2, "B": 1, "C": 0},
             },
         )
         dashboard.completed_batches = []
@@ -1393,7 +1397,12 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(dashboard.total_good_bean_value.text(), "14")
         self.assertEqual(dashboard.foreign_objects_value.text(), "6")
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "7")
-        self.assertEqual(dashboard.grade_legend_labels["A"].text(), "Grade A - 14")
+        self.assertEqual(dashboard.grade_legend_labels["A"].text(), "Grade A - 2")
+        self.assertEqual(dashboard.grade_legend_labels["B"].text(), "Grade B - 1")
+        self.assertEqual(
+            dashboard.grade_distribution.grade_counts,
+            {"A": 2, "B": 1, "C": 0},
+        )
 
     def test_all_batch_totals_period_buttons_filter_completed_batches(self):
         dashboard = Dashboard()
@@ -1406,6 +1415,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             weight: float,
             foreign_objects: int,
             defect: str,
+            pns_grade: str,
         ) -> dict[str, object]:
             defect_counts = {key: 0 for key in dashboard.defect_counts}
             if defect:
@@ -1417,6 +1427,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "weight": weight,
                 "foreign_objects": foreign_objects,
                 "total_value": 0.0,
+                "pns_grade": pns_grade,
                 "grade_counts": {
                     "A": good_count,
                     "B": item_count - good_count,
@@ -1426,11 +1437,16 @@ class HardwareCompatibilityTests(unittest.TestCase):
             }
 
         dashboard.completed_batches = [
-            batch(datetime(2026, 11, 25, 9), 3, 2, 10.0, 1, "MOLDY"),
-            batch(datetime(2026, 11, 23, 9), 2, 1, 20.0, 0, "BROKEN"),
-            batch(datetime(2026, 11, 22, 9), 4, 3, 40.0, 2, "FLAT"),
-            batch(datetime(2026, 11, 26, 9), 5, 4, 50.0, 3, "DOUBLE"),
+            batch(datetime(2026, 11, 25, 9), 3, 2, 10.0, 1, "MOLDY", "A"),
+            batch(datetime(2026, 11, 23, 9), 2, 1, 20.0, 0, "BROKEN", "B"),
+            batch(datetime(2026, 11, 22, 9), 4, 3, 40.0, 2, "FLAT", "C"),
+            batch(datetime(2026, 11, 26, 9), 5, 4, 50.0, 3, "DOUBLE", "B"),
         ]
+        expected_grades = {
+            "TODAY": {"A": 1, "B": 0, "C": 0},
+            "THIS WEEK": {"A": 1, "B": 1, "C": 0},
+            "ALL TIME": {"A": 1, "B": 2, "C": 1},
+        }
 
         expected_totals = {
             "TODAY": ("1", "10.00", "1", "2", "1"),
@@ -1484,6 +1500,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
                         expected[4],
                     )
                     self.assertEqual(
+                        dashboard.grade_distribution.grade_counts,
+                        expected_grades[period],
+                    )
+                    self.assertEqual(
                         [
                             button.isChecked()
                             for button in dashboard.totals_period_buttons.values()
@@ -1513,6 +1533,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             "weight": 100.0,
             "foreign_objects": 1,
             "total_value": 20.0,
+            "pns_grade": "A",
             "grade_counts": {"A": 3, "B": 1, "C": 0},
             "defect_counts": history_defects,
         }
@@ -1549,6 +1570,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
         self.assertEqual(dashboard.foreign_objects_value.text(), "1")
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "1")
+        self.assertEqual(
+            dashboard.grade_distribution.grade_counts,
+            {"A": 1, "B": 0, "C": 0},
+        )
 
         dashboard.awaiting_bean_classification = True
         self.assertTrue(dashboard._send_bean_sort_command("GOOD"))
@@ -1565,6 +1590,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
         self.assertEqual(dashboard.foreign_objects_value.text(), "2")
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "2")
+        self.assertEqual(
+            dashboard.grade_distribution.grade_counts,
+            {"A": 2, "B": 0, "C": 0},
+        )
         self.assertEqual(
             dashboard.completed_batches[0]["defect_counts"]["MOLDY"],
             1,

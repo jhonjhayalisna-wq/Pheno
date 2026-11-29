@@ -884,6 +884,7 @@ class Dashboard(QWidget):
                     if self.current_nir_moisture is not None
                     else None
                 ),
+                "pns_grade": batch_grade,
                 "pns_score": batch_pns_score,
                 "total_value": self.total_value,
                 "grade_counts": dict(self.grade_counts),
@@ -1914,6 +1915,14 @@ class Dashboard(QWidget):
                 started_after,
                 started_before,
             )
+        live_pns_grade = (
+            pns_grade_from_weighted_count(
+                self.good_bean_count + self.not_good_bean_count,
+                self.current_batch_weight_grams,
+            )
+            if self.system_running
+            else ""
+        )
         batches = list(self.completed_batches)
         if self.system_running:
             batches.append(
@@ -1927,6 +1936,7 @@ class Dashboard(QWidget):
                     "weight": self.current_batch_weight_grams,
                     "foreign_objects": self.batch_foreign_objects,
                     "total_value": self.total_value,
+                    "pns_grade": live_pns_grade,
                     "grade_counts": dict(self.grade_counts),
                     "defect_counts": dict(self.defect_counts),
                 }
@@ -2002,17 +2012,14 @@ class Dashboard(QWidget):
                 key: int(quality_counts.get(key, 0))
                 for key in self.defect_counts
             }
+            pns_grade_counts = database_totals.get("pns_grade_counts", {})
             filtered_grade_counts = {
-                "A": int(quality_counts.get("GOOD", 0)),
-                "B": sum(filtered_defect_counts.values()),
-                "C": 0,
+                grade: int(pns_grade_counts.get(grade, 0))
+                for grade in ("A", "B", "C")
             }
             if self.system_running:
-                filtered_grade_counts = {
-                    grade: filtered_grade_counts[grade]
-                    + int(self.grade_counts.get(grade, 0))
-                    for grade in ("A", "B", "C")
-                }
+                if live_pns_grade in filtered_grade_counts:
+                    filtered_grade_counts[live_pns_grade] += 1
                 filtered_defect_counts = {
                     key: filtered_defect_counts[key]
                     + int(self.defect_counts.get(key, 0))
@@ -2021,7 +2028,7 @@ class Dashboard(QWidget):
         else:
             filtered_grade_counts = {
                 grade: sum(
-                    int(record["grade_counts"].get(grade, 0))
+                    record.get("pns_grade") == grade
                     for record in filtered_batches
                 )
                 for grade in ("A", "B", "C")

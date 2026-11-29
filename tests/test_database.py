@@ -161,7 +161,11 @@ class DatabaseRepositoryTests(unittest.TestCase):
                 return (2, 31, 14, 11, 6, 12500.5, 930.25)
 
             def fetchall(self):
-                return [("GOOD", 14), ("MOLDY", 7), ("UNDEFINED", 6)]
+                if "GROUP BY c.quality" in self.query:
+                    return [("GOOD", 14), ("MOLDY", 7), ("UNDEFINED", 6)]
+                if "GROUP BY g.pns_grade" in self.query:
+                    return [("A", 2), ("B", 1), (None, 3)]
+                return []
 
             def close(self):
                 pass
@@ -196,6 +200,7 @@ class DatabaseRepositoryTests(unittest.TestCase):
                     "MOLDY": 7,
                     "UNDEFINED": 6,
                 },
+                "pns_grade_counts": {"A": 2, "B": 1, "C": 0},
             },
         )
 

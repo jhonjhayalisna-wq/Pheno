@@ -885,6 +885,25 @@ class DatabaseRepository:
                         str(quality).strip().upper(): int(count)
                         for quality, count in cursor.fetchall()
                     }
+                    cursor.execute(
+                        f"""
+                        SELECT g.pns_grade, COUNT(*)
+                        FROM batches AS b
+                        JOIN batch_grades AS g
+                          ON g.batch_id = b.batch_id
+                        WHERE {" AND ".join(conditions)}
+                        GROUP BY g.pns_grade
+                        """,
+                        tuple(parameters),
+                    )
+                    pns_grade_counts = {
+                        grade: 0 for grade in ("A", "B", "C")
+                    }
+                    for grade, count in cursor.fetchall():
+                        normalized_grade = str(grade or "").strip().upper()
+                        if normalized_grade in pns_grade_counts:
+                            pns_grade_counts[normalized_grade] = int(count)
+                    totals["pns_grade_counts"] = pns_grade_counts
                     self._clear_error()
                     return totals
                 finally:
