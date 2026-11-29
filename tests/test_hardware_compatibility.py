@@ -692,6 +692,31 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.serial_command_input.text(), "")
         self.assertIn("> C", page.load_cell_response.toPlainText())
 
+    def test_weight_settings_adds_calibration_prefix_to_entered_weight(self):
+        dashboard = FakeDashboard()
+        page = ResultsPage(dashboard)
+        dashboard.nir_message_received.emit(
+            "LOAD CELL 1 CALIBRATION: Place a known weight on Load Cell 1 and enter grams."
+        )
+        self.assertIn(
+            "ACTUAL WEIGHT IN GRAMS",
+            page.serial_command_input.placeholderText(),
+        )
+
+        page.serial_command_input.setText("20")
+        page.send_serial_command()
+        self.assertIn(("serial", "K1,20"), dashboard.commands)
+        self.assertEqual(page.serial_command_input.text(), "")
+
+        dashboard.nir_message_received.emit(
+            "LOAD CELL 1 CALIBRATION: Remove the weight and send C to finish."
+        )
+        self.assertFalse(page.awaiting_calibration_weight)
+        self.assertEqual(
+            page.serial_command_input.placeholderText(),
+            "ENTER ARDUINO COMMAND (FOR EXAMPLE: C)",
+        )
+
     def test_ir_bean_count_messages_update_dashboard_total(self):
         dashboard = Dashboard()
         self.assertEqual(dashboard.total_bean_count, 0)

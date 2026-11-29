@@ -1,3 +1,5 @@
+import math
+
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -15,6 +17,7 @@ class ResultsPage(QWidget):
         super().__init__()
         self.setObjectName("results_page")
         self.dashboard = dashboard
+        self.awaiting_calibration_weight = False
         self.setup_ui()
         nir_message_received = getattr(dashboard, "nir_message_received", None)
         if nir_message_received is not None:
@@ -65,7 +68,7 @@ class ResultsPage(QWidget):
         self.serial_command_input = QLineEdit()
         self.serial_command_input.setObjectName("weight_serial_command_input")
         self.serial_command_input.setPlaceholderText(
-            "ENTER ARDUINO COMMAND (FOR EXAMPLE: C, K1,100.00)"
+            "ENTER ARDUINO COMMAND (FOR EXAMPLE: C)"
         )
         self.serial_command_input.returnPressed.connect(
             self.send_serial_command
@@ -96,6 +99,18 @@ class ResultsPage(QWidget):
                 "Send failed: use ASCII characters only."
             )
             return
+        if self.awaiting_calibration_weight:
+            try:
+                weight_grams = float(command)
+            except ValueError:
+                weight_grams = math.nan
+            if not math.isfinite(weight_grams) or weight_grams <= 0:
+                self.load_cell_response.appendPlainText(
+                    "Enter the actual calibration weight in grams "
+                    "(for example: 20)."
+                )
+                return
+            command = f"K1,{command}"
         if hasattr(self.dashboard, "send_serial_command"):
             sent = self.dashboard.send_serial_command(command)
         else:
@@ -114,4 +129,14 @@ class ResultsPage(QWidget):
         message = message.strip()
         if not message:
             return
+        normalized = message.casefold()
+        if normalized.startswith("load cell 1 calibration:"):
+            self.awaiting_calibration_weight = (
+                "place a known weight" in normalized
+            )
+            self.serial_command_input.setPlaceholderText(
+                "ENTER ACTUAL WEIGHT IN GRAMS (FOR EXAMPLE: 20)"
+                if self.awaiting_calibration_weight
+                else "ENTER ARDUINO COMMAND (FOR EXAMPLE: C)"
+            )
         self.load_cell_response.appendPlainText(message)
