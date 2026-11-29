@@ -74,7 +74,7 @@ class BatchHistoryPage(QWidget):
         "BAD",
         "FOREIGN",
         "PNS GRADE",
-        "MOISTURE CLASSIFICATION",
+        "MOISTURE\nCLASSIFICATION",
     )
 
     def __init__(self):
@@ -92,7 +92,12 @@ class BatchHistoryPage(QWidget):
         self.data_table.setObjectName("batch_history_table")
         self.data_table.setHorizontalHeaderLabels(self.COLUMNS)
         for column in range(len(self.COLUMNS)):
-            self.data_table.horizontalHeaderItem(column).setTextAlignment(
+            header_item = self.data_table.horizontalHeaderItem(column)
+            if header_item is None:
+                raise RuntimeError(
+                    "The batch-history table has no header item."
+                )
+            header_item.setTextAlignment(
                 Qt.AlignmentFlag.AlignCenter
             )
         self.data_table.setEditTriggers(
@@ -210,6 +215,10 @@ class HistoryPage(QWidget):
     def show_history_list(self):
         while self.batch_entries.count():
             item = self.batch_entries.takeAt(0)
+            if item is None:
+                raise RuntimeError(
+                    "Could not remove a batch-history entry."
+                )
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
@@ -269,6 +278,10 @@ class HistoryPage(QWidget):
         )
         while self.summary_grid.count():
             item = self.summary_grid.takeAt(0)
+            if item is None:
+                raise RuntimeError(
+                    "Could not remove a history summary card."
+                )
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()

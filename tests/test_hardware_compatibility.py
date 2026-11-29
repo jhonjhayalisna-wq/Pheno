@@ -4703,7 +4703,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.COLUMNS[0], "BATCH ID")
         self.assertEqual(
             page.COLUMNS[-1],
-            "MOISTURE CLASSIFICATION",
+            "MOISTURE\nCLASSIFICATION",
         )
         self.assertEqual(page.data_table.item(0, 1).text(), "4")
         self.assertEqual(page.data_table.item(0, 7).text(), "IDEAL")
