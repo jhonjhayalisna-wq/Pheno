@@ -308,6 +308,9 @@ class Dashboard(QWidget):
         self.quality_summary_value.hide()
         self.good_bean_count = 0
         self.not_good_bean_count = 0
+        self.nir_confirmed_good_bean_count = 0
+        self.nir_confirmed_bad_bean_count = 0
+        self.nir_confirmed_bean_results: dict[str, bool] = {}
         self.batch_foreign_objects = 0
         self.grade_counts = {"A": 0, "B": 0, "C": 0}
         self.defect_counts = {
@@ -762,6 +765,9 @@ class Dashboard(QWidget):
         self.bean_id_sequence = 0
         self.good_bean_count = 0
         self.not_good_bean_count = 0
+        self.nir_confirmed_good_bean_count = 0
+        self.nir_confirmed_bad_bean_count = 0
+        self.nir_confirmed_bean_results.clear()
         self.grade_counts = {"A": 0, "B": 0, "C": 0}
         self.defect_counts = {key: 0 for key in self.defect_counts}
         self.good_batch_weight_grams = 0.0
@@ -773,6 +779,7 @@ class Dashboard(QWidget):
         self.update_quality_totals_display()
         self.system_running = True
         self.set_ir_sample_active(True)
+        self.update_current_seed_id(self.bean_id_sequence + 1)
         self.start_camera()
         self.update_all_batches_totals_display()
         self._update_system_controls(
@@ -805,6 +812,10 @@ class Dashboard(QWidget):
 
         self.total_batch_weight_grams += self.current_batch_weight_grams
         batch_items = self.good_bean_count + self.not_good_bean_count
+        nir_confirmed_items = (
+            self.nir_confirmed_good_bean_count
+            + self.nir_confirmed_bad_bean_count
+        )
 
         if self.current_nir_moisture is not None:
             self.total_moisture_percent += self.current_nir_moisture
@@ -821,8 +832,8 @@ class Dashboard(QWidget):
             {
                 "completed_at": datetime.now(),
                 "weight": self.current_batch_weight_grams,
-                "item_count": batch_items,
-                "good_count": self.good_bean_count,
+                "item_count": nir_confirmed_items,
+                "good_count": self.nir_confirmed_good_bean_count,
                 "foreign_objects": self.batch_foreign_objects,
                 "moisture": (
                     self.current_nir_moisture
@@ -1827,9 +1838,10 @@ class Dashboard(QWidget):
                 {
                     "completed_at": now,
                     "item_count": (
-                        self.good_bean_count + self.not_good_bean_count
+                        self.nir_confirmed_good_bean_count
+                        + self.nir_confirmed_bad_bean_count
                     ),
-                    "good_count": self.good_bean_count,
+                    "good_count": self.nir_confirmed_good_bean_count,
                     "weight": self.current_batch_weight_grams,
                     "foreign_objects": self.batch_foreign_objects,
                     "total_value": self.total_value,
@@ -1938,6 +1950,7 @@ class Dashboard(QWidget):
             return False
         self.current_bean_camera_quality = quality
         self.awaiting_bean_classification = False
+        self._update_nir_confirmed_bean_totals()
         if is_good:
             self.good_bean_count += 1
             self.total_good_bean_count += 1
@@ -1960,6 +1973,40 @@ class Dashboard(QWidget):
         self.update_quality_totals_display()
         self.update_all_batches_totals_display()
         self.emit_bean_data_update()
+        return True
+
+    def _update_nir_confirmed_bean_totals(self) -> bool:
+        camera_quality = (
+            self.current_bean_camera_quality or ""
+        ).strip().upper()
+        nir_classification = (
+            self.current_nir_classification or ""
+        ).strip().upper()
+        if (
+            self.total_bean_count <= 0
+            or self.current_bean_id == "0" * 12
+            or camera_quality in {"", "UNDEFINED"}
+            or self.current_bean_foreign_object
+            or nir_classification in {"", "UNAVAILABLE"}
+        ):
+            return False
+
+        is_good = nir_classification == "GOOD"
+        previous_result = self.nir_confirmed_bean_results.get(
+            self.current_bean_id
+        )
+        if previous_result is is_good:
+            return False
+        if previous_result is True:
+            self.nir_confirmed_good_bean_count -= 1
+        elif previous_result is False:
+            self.nir_confirmed_bad_bean_count -= 1
+
+        if is_good:
+            self.nir_confirmed_good_bean_count += 1
+        else:
+            self.nir_confirmed_bad_bean_count += 1
+        self.nir_confirmed_bean_results[self.current_bean_id] = is_good
         return True
 
     @staticmethod
@@ -2048,6 +2095,8 @@ class Dashboard(QWidget):
                             f"NIR moisture prediction failed: {exc}"
                         )
 
+        if self._update_nir_confirmed_bean_totals():
+            self.update_all_batches_totals_display()
         self.emit_bean_data_update()
         if not self.write_arduino_command(command):
             self.system_log_received.emit(

@@ -1195,6 +1195,11 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_start_and_stop_system_control_ir_sample(self):
         dashboard = Dashboard()
+        bean_data_page = BeanDataSheetPage()
+        self.addCleanup(bean_data_page.deleteLater)
+        dashboard.bean_data_updated.connect(
+            bean_data_page.update_dashboard_metrics
+        )
         commands = []
         dashboard.write_arduino_command = commands.append
         dashboard.arduino_serial = SimpleNamespace(is_open=True)
@@ -1208,6 +1213,14 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertTrue(dashboard.ir_sample_requested)
         self.assertEqual(commands[-1], "START_SAMPLE\n")
         self.assertEqual(dashboard.total_bean_count, 0)
+        self.assertEqual(
+            dashboard.current_bean_id,
+            f"{date.today():%Y%m%d}0001",
+        )
+        self.assertEqual(
+            bean_data_page.spectral_bean_id_value.text(),
+            dashboard.current_bean_id,
+        )
 
         dashboard.stop_system()
         self.assertFalse(dashboard.ir_sample_requested)
@@ -1495,8 +1508,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
         self.assertEqual(dashboard.batches_processed_value.text(), "2")
         self.assertEqual(dashboard.total_weight_value.text(), "175.00")
-        self.assertEqual(dashboard.total_good_bean_value.text(), "4")
-        self.assertEqual(dashboard.total_bad_bean_value.text(), "2")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "3")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
         self.assertEqual(dashboard.foreign_objects_value.text(), "2")
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "2")
         self.assertEqual(
@@ -1513,8 +1526,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(len(dashboard.completed_batches), 2)
         self.assertEqual(dashboard.batches_processed_value.text(), "3")
         self.assertEqual(dashboard.total_weight_value.text(), "175.00")
-        self.assertEqual(dashboard.total_good_bean_value.text(), "4")
-        self.assertEqual(dashboard.total_bad_bean_value.text(), "2")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "3")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
         self.assertEqual(dashboard.foreign_objects_value.text(), "2")
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "2")
         for period in ("TODAY", "THIS WEEK", "ALL TIME"):
@@ -2066,6 +2079,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.bean_data_updated.connect(
             bean_data_page.update_dashboard_metrics
         )
+        dashboard.system_running = True
         dashboard.nir_classifier = FakeClassifier()
         dashboard.total_bean_count = 1
         dashboard.bean_id_sequence = 1
@@ -2080,6 +2094,9 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         dashboard.current_bean_camera_quality = "GOOD"
         dashboard.good_bean_count = 1
+        dashboard.update_all_batches_totals_display()
+        self.assertEqual(dashboard.total_good_bean_value.text(), "0")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "0")
         commands = []
         dashboard.arduino_port = "COM-test"
         dashboard.arduino_serial = SimpleNamespace(
@@ -2106,6 +2123,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(commands, [b"NIR_CLASS_NOT_GOOD\n"])
         self.assertEqual(dashboard.good_bean_count, 0)
         self.assertEqual(dashboard.not_good_bean_count, 1)
+        self.assertEqual(dashboard.total_good_bean_value.text(), "0")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
         self.assertEqual(bean_data_page.good_bean_count_value.text(), "0")
         self.assertEqual(bean_data_page.bad_bean_count_value.text(), "1")
         current_bean_id = dashboard.current_bean_id
@@ -2148,6 +2167,39 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         bean_data_page.deleteLater()
         dashboard.close()
+
+    def test_all_batches_totals_wait_for_nir_and_follow_nir_override(self):
+        class FakeClassifier:
+            @staticmethod
+            def predict(_spectra):
+                return SimpleNamespace(label="good", confidence=0.92)
+
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        dashboard.system_running = True
+        dashboard.total_bean_count = 1
+        dashboard.current_bean_id = f"{date.today():%Y%m%d}0001"
+        dashboard.awaiting_bean_classification = True
+        dashboard.arduino_serial = SimpleNamespace(
+            is_open=True,
+            write=lambda _command: None,
+            close=lambda: None,
+        )
+        dashboard.write_arduino_command = lambda _command: True
+
+        self.assertTrue(dashboard._send_bean_sort_command("MOLDY"))
+        self.assertEqual(dashboard.total_good_bean_value.text(), "0")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "0")
+
+        dashboard.nir_classifier = FakeClassifier()
+        dashboard.nir_sample_spectra = [
+            [1.0] * len(WAVELENGTHS)
+            for _ in range(3)
+        ]
+        dashboard._classify_nir_sample()
+
+        self.assertEqual(dashboard.total_good_bean_value.text(), "1")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "0")
 
     def test_admin_nir_analysis_displays_and_plots_firmware_scan_values(self):
         dashboard = FakeDashboard()
