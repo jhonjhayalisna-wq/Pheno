@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 from GUI.admin_panel import AdminControlPanel, AdminPasswordResetDialog
 from GUI.admin_login import AdminLoginDialog
 from GUI.auth import AdminCredentials, AdminSession, SUPER_ADMIN_ROLE
-from GUI.bean_data_sheet import BeanDataSheetPage
+from GUI.current_batch import BeanDataSheetPage
 from GUI.camera import CameraPage
 from GUI.dashboard import Dashboard
 from GUI.main_window import MainWindow
@@ -1535,6 +1535,12 @@ class HardwareCompatibilityTests(unittest.TestCase):
         scroll.show()
         self.application.processEvents()
 
+        camera_title = next(
+            label
+            for label in dashboard.findChildren(QLabel)
+            if label.text() == "LIVE CAMERA"
+        )
+        self.assertEqual(camera_title.text(), "LIVE CAMERA")
         self.assertEqual(dashboard.card_columns, 2)
         self.assertFalse(dashboard.dashboard_subtitle.isHidden())
         preview_width = min(360, max(180, dashboard.width() - 36))
@@ -3395,6 +3401,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertTrue(table_panel.isHidden())
         self.assertIsNotNone(
             page.findChild(QWidget, "bean_sheet_spectrum_chart")
+        )
+        self.assertIn(
+            "SPECTRAL RESPONSE",
+            [label.text() for label in page.findChildren(QLabel)],
         )
         spectrum_values = [
             float(index + 1) for index in range(len(WAVELENGTHS))

@@ -290,7 +290,7 @@ class BeanDataSheetPage(QWidget):
         spectrum_layout = QVBoxLayout(spectrum_panel)
         spectrum_layout.setContentsMargins(10, 10, 10, 10)
         spectrum_layout.setSpacing(8)
-        spectrum_title = QLabel("Spectral Response")
+        spectrum_title = QLabel("SPECTRAL RESPONSE")
         spectrum_title.setProperty("class", "section_title")
         spectrum_layout.addWidget(spectrum_title)
         nir_results_layout = QHBoxLayout()

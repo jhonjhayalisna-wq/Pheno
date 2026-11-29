@@ -2647,7 +2647,7 @@ class Dashboard(QWidget):
         camera_layout = QVBoxLayout(camera_container)
         camera_layout.setContentsMargins(8, 8, 8, 8)
 
-        camera_title = QLabel("Live Camera")
+        camera_title = QLabel("LIVE CAMERA")
         camera_title.setProperty("class", "section_title")
         camera_title.setObjectName("section_title")
         camera_title.setAlignment(Qt.AlignmentFlag.AlignCenter)

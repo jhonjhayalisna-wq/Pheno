@@ -22,10 +22,10 @@ try:
     from .admin_panel import AdminControlPanel
     from .animated_button import AnimatedButton
     from .auth import AdminCredentials, AdminSession, AuthStorageError
-    from .bean_data_sheet import BeanDataSheetPage
+    from .current_batch import BeanDataSheetPage
     from .branding import create_sidebar_logo
     from .dashboard import Dashboard
-    from .history import BatchHistoryPage
+    from .batch_history import BatchHistoryPage
     from .pricing import PricingSettingsPage
     from .results import ResultsPage
     from .touch_scrolling import enable_touch_scrolling
@@ -35,10 +35,10 @@ except ImportError:
     from admin_panel import AdminControlPanel
     from animated_button import AnimatedButton
     from auth import AdminCredentials, AdminSession, AuthStorageError
-    from bean_data_sheet import BeanDataSheetPage
+    from current_batch import BeanDataSheetPage
     from branding import create_sidebar_logo
     from dashboard import Dashboard
-    from history import BatchHistoryPage
+    from batch_history import BatchHistoryPage
     from pricing import PricingSettingsPage
     from results import ResultsPage
     from touch_scrolling import enable_touch_scrolling
