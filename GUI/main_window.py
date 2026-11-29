@@ -65,6 +65,35 @@ class MainWindow(QMainWindow):
     def start_system(self) -> None:
         if self.pricing_page.has_required_pricing_values():
             self.dashboard_page.start_system()
+            database = getattr(self.dashboard_page, "database", None)
+            batch_id = getattr(self.dashboard_page, "database_batch_id", None)
+            save_pricing_snapshot = getattr(
+                database,
+                "save_pricing_snapshot",
+                None,
+            )
+            if batch_id is not None and save_pricing_snapshot is not None:
+                moisture_scores = (
+                    self.pricing_page.moisture_grade_score_inputs
+                )
+                pns_scores = self.pricing_page.pns_grade_score_inputs
+                save_pricing_snapshot(
+                    batch_id=batch_id,
+                    base_price_per_kg=float(
+                        self.pricing_page.base_price_input.text()
+                    ),
+                    moisture_grade_scores={
+                        grade: float(field.text())
+                        for grade, field in moisture_scores.items()
+                    },
+                    pns_grade_scores={
+                        grade: float(field.text())
+                        for grade, field in pns_scores.items()
+                    },
+                    moisture_effect_percent=(
+                        self.pricing_page.moisture_effect_slider.value()
+                    ),
+                )
             return
 
         viewport = self.dashboard_scroll.viewport()
@@ -330,6 +359,16 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(bean_data_sheet_scroll)
 
         self.batch_history_page = BatchHistoryPage()
+        database = getattr(self.dashboard_page, "database", None)
+        get_batch_history_rows = getattr(
+            database,
+            "get_batch_history_rows",
+            None,
+        )
+        if get_batch_history_rows is not None:
+            self.batch_history_page.set_persisted_rows(
+                get_batch_history_rows()
+            )
         self.bean_data_sheet_page.batch_history_updated.connect(
             self.batch_history_page.update_rows
         )

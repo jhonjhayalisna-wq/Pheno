@@ -36,6 +36,7 @@ from .quality import (
     normalize_quality_category,
     pns_grade_from_weighted_count,
 )
+from database.repository import DatabaseRepository
 
 if TYPE_CHECKING:
     from serial import Serial
@@ -359,6 +360,11 @@ class Dashboard(QWidget):
             "DOUBLE": 0,
         }
         self.completed_batches: list[dict[str, Any]] = []
+        self.database = DatabaseRepository()
+        self.database.set_error_handler(self._report_database_error)
+        self.system_log_received.connect(self._persist_system_event)
+        self.database_batch_id: int | None = None
+        self.database_bean_ids: dict[str, int] = {}
         self.selected_totals_period = "ALL TIME"
         self.nir_sample_spectra = []
         self.nir_pending_spectrum = None
@@ -420,6 +426,29 @@ class Dashboard(QWidget):
         self.set_nir_scanning(False)
         self.close_arduino_serial()
         super().closeEvent(event)
+
+    def _report_database_error(self, message: str) -> None:
+        self.system_log_received.emit(f"Database persistence failed: {message}")
+
+    def _persist_system_event(self, message: str) -> None:
+        if (
+            not self.database.enabled
+            or message.startswith("Database persistence failed:")
+        ):
+            return
+        normalized = message.casefold()
+        severity = (
+            "ERROR"
+            if any(word in normalized for word in ("error", "failed", "failure"))
+            else "WARNING"
+            if "warning" in normalized or "unavailable" in normalized
+            else "INFO"
+        )
+        self.database.log_event(
+            message,
+            batch_id=self.database_batch_id,
+            severity=severity,
+        )
 
     def update_arduino_status(self) -> None:
         if list_ports is None or serial is None:
@@ -646,6 +675,11 @@ class Dashboard(QWidget):
                         self.current_weight_kg = weight_kg
                         self.good_weight_grams = weight_grams
                         self._update_batch_weight(weight_grams)
+                        if self.database_batch_id is not None:
+                            self.database.save_weight_reading(
+                                self.database_batch_id,
+                                weight_grams,
+                            )
                         self.weight_readings_changed.emit(weight_grams)
                         if self.system_running:
                             self.update_batch_weight_value(
@@ -754,6 +788,10 @@ class Dashboard(QWidget):
         else:
             self.current_batch_number = 1
         self.system_has_started = True
+        self.database_batch_id = self.database.create_batch(
+            self.current_batch_number
+        )
+        self.database_bean_ids.clear()
 
         self.batch_weight_baseline_grams = (
             self.good_weight_grams
@@ -846,6 +884,25 @@ class Dashboard(QWidget):
                 "defect_counts": dict(self.defect_counts),
             }
         )
+        if self.database_batch_id is not None:
+            self.database.finalize_batch(
+                batch_id=self.database_batch_id,
+                item_count=self.total_bean_count,
+                good_count=self.good_bean_count,
+                bad_count=self.not_good_bean_count,
+                foreign_count=self.batch_foreign_objects,
+                weight_grams=self.current_batch_weight_grams,
+                good_weight_grams=self.good_batch_weight_grams,
+                average_moisture=(
+                    self.total_moisture_percent / self.moisture_sample_count
+                    if self.moisture_sample_count > 0
+                    else None
+                ),
+                total_value=self.total_value,
+                pns_item_count=batch_items,
+                pns_grade=batch_grade,
+                pns_score=batch_pns_score,
+            )
 
         self.update_all_batches_totals_display()
 
@@ -1950,6 +2007,24 @@ class Dashboard(QWidget):
             return False
         self.current_bean_camera_quality = quality
         self.awaiting_bean_classification = False
+        if self.database_batch_id is not None:
+            decision = (
+                "GOOD"
+                if is_good
+                else "UNDEFINED"
+                if is_foreign_object
+                else "NOT_GOOD"
+            )
+            bean_id = self.database.save_processed_sample(
+                batch_id=self.database_batch_id,
+                external_bean_id=self.current_bean_id,
+                quality=quality,
+                confidence=self.last_quality_confidence,
+                model_file=getattr(self, "ai_model_file", None),
+                sorting_decision=decision,
+            )
+            if bean_id is not None:
+                self.database_bean_ids[self.current_bean_id] = bean_id
         self._update_nir_confirmed_bean_totals()
         if is_good:
             self.good_bean_count += 1
@@ -2097,6 +2172,30 @@ class Dashboard(QWidget):
 
         if self._update_nir_confirmed_bean_totals():
             self.update_all_batches_totals_display()
+        if self.database_batch_id is not None:
+            bean_id = self.database_bean_ids.get(self.current_bean_id)
+            if bean_id is None:
+                bean_id = self.database.save_bean(
+                    batch_id=self.database_batch_id,
+                    external_bean_id=self.current_bean_id,
+                )
+                if bean_id is not None:
+                    self.database_bean_ids[self.current_bean_id] = bean_id
+            if bean_id is not None:
+                self.database.save_nir_sample(
+                    bean_id=bean_id,
+                    classification=(
+                        self.current_nir_classification
+                        if self.current_nir_classification
+                        != "UNAVAILABLE"
+                        else None
+                    ),
+                    confidence=self.current_nir_confidence,
+                    classifier_model_file=self.nir_model_path,
+                    spectra=spectra if len(spectra) == 3 else (),
+                    moisture_percent=self.current_nir_moisture,
+                    moisture_model_file=self.nir_moisture_model_path,
+                )
         self.emit_bean_data_update()
         if not self.write_arduino_command(command):
             self.system_log_received.emit(
@@ -2169,6 +2268,7 @@ class Dashboard(QWidget):
         self.last_ai_frame = None
         self.update_quality_from_ai_result(None)
         self.ai_model = model
+        self.ai_model_file = str(model_file)
         self.ai_model_error = ""
         model_names: object = getattr(model, "names", {})
         if isinstance(model_names, Mapping):

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from collections.abc import Sequence
+from database.repository import DatabaseRepository
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -31,10 +32,35 @@ class BatchRecord:
 
 
 def get_batches() -> tuple[BatchRecord, ...]:
-    return ()
+    rows = DatabaseRepository().get_batches()
+    records = []
+    for row in rows:
+        started = row.get("started_at")
+        if isinstance(started, datetime):
+            process_date = started.date()
+        else:
+            process_date = date.today()
+        records.append(
+            BatchRecord(
+                batch_id=str(row.get("batch_id")),
+                process_date=process_date,
+                price_per_kilo=float(row.get("base_price_per_kg") or 0),
+                total_weight_kg=float(row.get("total_weight_grams") or 0) / 1000,
+                total_beans=int(row.get("item_count") or 0),
+                pns_grade_score=int(row.get("pns_score") or 0),
+                current_weight_kg=float(row.get("total_weight_grams") or 0) / 1000,
+                moisture_score_percent=float(
+                    row.get("average_moisture_percent") or 0
+                ),
+            )
+        )
+    return tuple(records)
 
 
 def get_batch_by_id(batch_id: str) -> BatchRecord | None:
+    for batch in get_batches():
+        if batch.batch_id == str(batch_id):
+            return batch
     return None
 
 
@@ -76,8 +102,22 @@ class BatchHistoryPage(QWidget):
             QHeaderView.ResizeMode.Stretch
         )
         layout.addWidget(self.data_table, 1)
+        self.persisted_rows: tuple[Sequence[object], ...] = ()
+        self.live_rows: tuple[Sequence[object], ...] = ()
 
     def update_rows(self, rows: Sequence[Sequence[object]]) -> None:
+        self.live_rows = tuple(tuple(row) for row in rows)
+        self._render_rows()
+
+    def set_persisted_rows(
+        self,
+        rows: Sequence[Sequence[object]],
+    ) -> None:
+        self.persisted_rows = tuple(tuple(row) for row in rows)
+        self._render_rows()
+
+    def _render_rows(self) -> None:
+        rows = (*self.persisted_rows, *self.live_rows)
         self.data_table.setRowCount(len(rows))
         for row_index, values in enumerate(rows):
             for column_index, value in enumerate(values):
