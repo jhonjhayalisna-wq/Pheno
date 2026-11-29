@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from collections.abc import Sequence
 from database.repository import DatabaseRepository
+from .quality import moisture_content_classification
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -73,7 +74,7 @@ class BatchHistoryPage(QWidget):
         "BAD",
         "FOREIGN",
         "PNS GRADE",
-        "PNS SCORE",
+        "MOISTURE CONTENT\nCLASSIFICATION",
     )
 
     def __init__(self):
@@ -132,7 +133,12 @@ class BatchHistoryPage(QWidget):
         self.data_table.setRowCount(len(rows))
         for row_index, values in enumerate(rows):
             for column_index, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
+                display_value = (
+                    moisture_content_classification(value)
+                    if column_index == len(self.COLUMNS) - 1
+                    else str(value)
+                )
+                item = QTableWidgetItem(display_value)
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.data_table.setItem(
                     row_index,

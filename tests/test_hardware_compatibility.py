@@ -1343,6 +1343,32 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(dashboard.foreign_objects_value.text(), "3")
 
+    def test_all_batch_totals_load_when_dashboard_is_created(self):
+        with patch("GUI.dashboard.DatabaseRepository") as repository_class:
+            repository = repository_class.return_value
+            repository.enabled = True
+            repository.get_batch_totals.return_value = {
+                "batch_count": 4,
+                "item_count": 12,
+                "good_count": 8,
+                "bad_count": 4,
+                "foreign_count": 1,
+                "weight_grams": 7500,
+                "total_value": 500,
+                "quality_counts": {},
+            }
+
+            dashboard = Dashboard()
+
+        self.addCleanup(dashboard.close)
+        self.assertEqual(dashboard.batches_processed_value.text(), "4")
+        self.assertEqual(dashboard.total_weight_value.text(), "7500.00")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "8")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "4")
+        self.assertEqual(dashboard.foreign_objects_value.text(), "1")
+        self.assertEqual(dashboard.total_value_value.text(), "₱ 500.00")
+        repository.get_batch_totals.assert_called_once()
+
     def test_all_batch_totals_use_persisted_database_values(self):
         dashboard = Dashboard()
         dashboard.database = SimpleNamespace(
@@ -4561,13 +4587,14 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "bean_id": f"bean-{index}",
                 "batch_weight_grams": "84",
                 "quality": "GOOD",
+                "moisture": 6.25,
             }
             for index in range(102)
         }
 
         row = page._pns_sample_rows()[0]
         self.assertEqual(row[6], "C")
-        self.assertEqual(row[7], "Not specified")
+        self.assertEqual(row[7], "6.25")
         page.deleteLater()
 
     def test_pns_grade_rejects_invalid_count_or_weight(self):
@@ -4628,14 +4655,19 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_batch_history_prefers_persisted_rows_without_duplicates(self):
         page = BatchHistoryPage()
-        page.update_rows((("0001", "3", "2.00", "2", "1", "1", "", ""),))
+        page.update_rows((("0001", "3", "2.00", "2", "1", "1", "", "7.6"),))
         page.set_persisted_rows(
-            (("0001", "4", "3.00", "2", "1", "1", "", ""),)
+            (("0001", "4", "3.00", "2", "1", "1", "", "6.25"),)
         )
 
         self.assertEqual(page.data_table.rowCount(), 1)
         self.assertEqual(page.COLUMNS[0], "BATCH ID")
+        self.assertEqual(
+            page.COLUMNS[-1],
+            "MOISTURE CONTENT\nCLASSIFICATION",
+        )
         self.assertEqual(page.data_table.item(0, 1).text(), "4")
+        self.assertEqual(page.data_table.item(0, 7).text(), "Ideal")
         for column in range(page.data_table.columnCount()):
             self.assertEqual(
                 page.data_table.item(0, column).textAlignment(),

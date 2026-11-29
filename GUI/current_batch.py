@@ -30,6 +30,7 @@ from .pricing import PricingSettingsPage
 from .quality import (
     QUALITY_CATEGORIES,
     is_foreign_object_category,
+    moisture_content_classification,
     moisture_grade_from_percentage,
     normalize_quality_category,
     pns_grade_from_weighted_count,
@@ -1324,15 +1325,9 @@ class BeanDataSheetPage(QWidget):
             self.bad_bean_count_value.setText("")
             self.good_bean_count_value.setText("")
 
-        classification = ""
-        if passed_average_moisture is not None:
-            if passed_average_moisture < 6.0:
-                classification = "Brittle"
-            elif passed_average_moisture <= 7.5:
-                classification = "Ideal"
-            else:
-                classification = "Excessive"
-        self.moisture_classification_value.setText(str(classification))
+        self.moisture_classification_value.setText(
+            moisture_content_classification(passed_average_moisture)
+        )
 
         self.grading_data_updated.emit(
             passed_average_moisture,
@@ -1496,13 +1491,18 @@ class BeanDataSheetPage(QWidget):
                     counts["SLATY"] * 100 / bean_count,
                     counts["DEFECTIVE"] * 100 / bean_count,
                 )
-            pns_score = ""
-            if pns_result is not None:
-                pns_score = (
-                    str(pns_result["score"])
-                    if pns_result["score"] is not None
-                    else "Not specified"
-                )
+            moisture_values = [
+                moisture
+                for record in records
+                if normalize_quality_category(record.get("quality")) == "GOOD"
+                for moisture in (_to_float(record.get("moisture")),)
+                if moisture is not None
+            ]
+            average_moisture = (
+                sum(moisture_values) / len(moisture_values)
+                if moisture_values
+                else None
+            )
             bad_count = (
                 counts["MOLDY"]
                 + counts["SLATY"]
@@ -1517,7 +1517,7 @@ class BeanDataSheetPage(QWidget):
                     bad_count,
                     counts["FOREIGN"],
                     pns_result["grade"] if pns_result else "",
-                    pns_score,
+                    "" if average_moisture is None else f"{average_moisture:.2f}",
                 )
             )
         return rows

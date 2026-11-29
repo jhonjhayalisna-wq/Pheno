@@ -57,6 +57,20 @@ def moisture_grade_from_percentage(moisture_percent: object) -> str:
     return "C"
 
 
+def moisture_content_classification(moisture_percent: object) -> str:
+    try:
+        moisture = Decimal(str(moisture_percent))
+    except (InvalidOperation, TypeError, ValueError):
+        return ""
+    if not moisture.is_finite():
+        return ""
+    if moisture < Decimal(6):
+        return "Brittle"
+    if moisture <= Decimal("7.5"):
+        return "Ideal"
+    return "Excessive"
+
+
 def normalize_quality_category(raw_name: object) -> str | None:
     normalized = re.sub(
         r"\s*\([^)]*\)\s*$",

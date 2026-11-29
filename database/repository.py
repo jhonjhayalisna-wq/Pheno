@@ -904,7 +904,11 @@ class DatabaseRepository:
                 str(int(row.get("bad_bean_count") or 0)),
                 str(int(row.get("foreign_object_count") or 0)),
                 str(row.get("pns_grade") or ""),
-                str(row.get("pns_score") or ""),
+                (
+                    ""
+                    if row.get("average_moisture_percent") is None
+                    else str(row["average_moisture_percent"])
+                ),
             )
             for row in rows
         ]

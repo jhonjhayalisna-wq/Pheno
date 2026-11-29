@@ -399,6 +399,7 @@ class Dashboard(QWidget):
         }
 
         self.setup_ui()
+        self.update_all_batches_totals_display()
         self.set_nir_model_path(self.nir_model_path, log_result=False)
         self.set_nir_moisture_model_path(
             self.nir_moisture_model_path,

@@ -199,6 +199,29 @@ class DatabaseRepositoryTests(unittest.TestCase):
             },
         )
 
+    def test_batch_history_rows_return_moisture_instead_of_pns_score(self):
+        repository = database_repository.DatabaseRepository()
+        with patch.object(
+            repository,
+            "get_batches",
+            return_value=[
+                {
+                    "batch_number": 2,
+                    "item_count": 3,
+                    "good_weight_grams": 150.0,
+                    "good_bean_count": 2,
+                    "bad_bean_count": 1,
+                    "foreign_object_count": 0,
+                    "pns_grade": "A",
+                    "pns_score": 95,
+                    "average_moisture_percent": 0.0,
+                }
+            ],
+        ):
+            rows = repository.get_batch_history_rows()
+
+        self.assertEqual(rows[0][-2:], ("A", "0.0"))
+
 
 if __name__ == "__main__":
     unittest.main()
