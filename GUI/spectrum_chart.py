@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtCharts import (
     QCategoryAxis,
@@ -9,7 +9,7 @@ from PySide6.QtCharts import (
     QLineSeries,
     QValueAxis,
 )
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QGraphicsLineItem, QWidget
 
 from NIR.as7265x import NIRReading, WAVELENGTHS
 from .styles import TYPOGRAPHY_SCALE
@@ -17,10 +17,12 @@ from .styles import TYPOGRAPHY_SCALE
 
 # Equal-width slots keep all sensor channels evenly spaced on the plot.
 _CHANNEL_POSITIONS = {
-    wavelength: index + 1
+    wavelength: index
     for index, wavelength in enumerate(WAVELENGTHS)
 }
-_AXIS_MAX = len(WAVELENGTHS)
+_AXIS_MIN = 0
+_AXIS_MAX = len(WAVELENGTHS) - 1
+_HORIZONTAL_GRID_VALUES = tuple(range(50, 251, 50))
 
 
 class SpectrumResponseChart(QChartView):
@@ -44,9 +46,10 @@ class SpectrumResponseChart(QChartView):
         wavelength_axis.setLabelsPosition(
             QCategoryAxis.AxisLabelsPosition.AxisLabelsPositionOnValue
         )
+        wavelength_axis.setLineVisible(False)
         for index, wavelength in enumerate(WAVELENGTHS):
-            wavelength_axis.append(str(wavelength), index + 1)
-        wavelength_axis.setRange(0, _AXIS_MAX)
+            wavelength_axis.append(str(wavelength), index)
+        wavelength_axis.setRange(_AXIS_MIN, _AXIS_MAX)
 
         channel_font = QFont()
         channel_font.setPixelSize(round(TYPOGRAPHY_SCALE["body"] * 1.5))
@@ -64,7 +67,10 @@ class SpectrumResponseChart(QChartView):
         intensity_axis = QValueAxis()
         intensity_axis.setTitleText("Intensity")
         intensity_axis.setRange(0, 250)
-        intensity_axis.setTickCount(6)
+        intensity_axis.setTickType(QValueAxis.TickType.TicksDynamic)
+        intensity_axis.setTickAnchor(0)
+        intensity_axis.setTickInterval(50)
+        intensity_axis.setGridLineVisible(False)
         intensity_axis.setLabelFormat("%.0f")
         intensity_axis.setLabelsFont(channel_font)
         intensity_axis.setTitleFont(channel_font)
@@ -77,6 +83,32 @@ class SpectrumResponseChart(QChartView):
         self.setMinimumHeight(450)
         self.spectrum_chart = spectrum_chart
         self.spectrum_series = spectrum_series
+        self._horizontal_grid_lines: list[QGraphicsLineItem] = []
+        for value in _HORIZONTAL_GRID_VALUES:
+            grid_line = QGraphicsLineItem(spectrum_chart)
+            grid_line.setPen(QPen(QColor("#e2e2e2")))
+            grid_line.setZValue(2.5)
+            grid_line.setData(0, "spectral_horizontal_grid_line")
+            grid_line.setData(1, value)
+            self._horizontal_grid_lines.append(grid_line)
+        spectrum_chart.plotAreaChanged.connect(
+            self._position_horizontal_grid_lines
+        )
+        self._position_horizontal_grid_lines(spectrum_chart.plotArea())
+
+    def _position_horizontal_grid_lines(self, plot_area: QRectF) -> None:
+        for grid_line in self._horizontal_grid_lines:
+            value = grid_line.data(1)
+            y_position = self.spectrum_chart.mapToPosition(
+                QPointF(0, value),
+                self.spectrum_series,
+            ).y()
+            grid_line.setLine(
+                plot_area.left(),
+                y_position,
+                plot_area.right(),
+                y_position,
+            )
 
     def set_readings(self, readings: Sequence[NIRReading]) -> None:
         self.spectrum_series.replace(

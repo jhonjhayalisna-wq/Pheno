@@ -2202,7 +2202,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 for index in range(page.spectrum_series.count())
             ],
             [
-                (float(index + 1), value)
+                (float(index), value)
                 for index, value in enumerate(expected_values)
             ],
         )
@@ -2213,7 +2213,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.wavelength_axis.min(), 0)
         self.assertEqual(
             page.wavelength_axis.max(),
-            len(WAVELENGTHS),
+            len(WAVELENGTHS) - 1,
         )
         self.assertEqual(
             [
@@ -2229,7 +2229,22 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.wavelength_axis.labelsFont().pixelSize(), 20)
         self.assertEqual(page.intensity_axis.min(), 0)
         self.assertEqual(page.intensity_axis.max(), 250)
-        self.assertEqual(page.intensity_axis.tickCount(), 6)
+        self.assertEqual(
+            page.intensity_axis.tickType(),
+            page.intensity_axis.TickType.TicksDynamic,
+        )
+        self.assertEqual(page.intensity_axis.tickAnchor(), 0)
+        self.assertEqual(page.intensity_axis.tickInterval(), 50)
+        self.assertFalse(page.wavelength_axis.isLineVisible())
+        self.assertFalse(page.intensity_axis.isGridLineVisible())
+        self.assertEqual(
+            sorted(
+                item.data(1)
+                for item in page.spectrum_chart.childItems()
+                if item.data(0) == "spectral_horizontal_grid_line"
+            ),
+            [50, 100, 150, 200, 250],
+        )
         self.assertEqual(page.intensity_axis.labelFormat(), "%.0f")
         page.set_classifier_result("MOLDY", 97.4)
         self.assertEqual(page.quality_value.text(), "MOLDY")
@@ -2323,7 +2338,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 for index in range(page.spectrum_series.count())
             ],
             [
-                (float(index + 1), value)
+                (float(index), value)
                 for index, value in enumerate(values)
             ],
         )
@@ -3502,7 +3517,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 )
             ],
             [
-                (float(index + 1), value)
+                (float(index), value)
                 for index, value in enumerate(spectrum_values)
             ],
         )
@@ -3598,7 +3613,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             [str(wavelength) for wavelength in WAVELENGTHS],
         )
         self.assertEqual(wavelength_axis.min(), 0)
-        self.assertEqual(wavelength_axis.max(), len(WAVELENGTHS))
+        self.assertEqual(wavelength_axis.max(), len(WAVELENGTHS) - 1)
         self.assertEqual(wavelength_axis.labelsFont().pixelSize(), 20)
         self.assertEqual(
             spectrum_series.count(),
@@ -3610,7 +3625,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 for index in range(spectrum_series.count())
             ],
             [
-                (float(index + 1), value)
+                (float(index), value)
                 for index, value in enumerate(spectrum_values)
             ],
         )
