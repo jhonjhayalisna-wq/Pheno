@@ -519,7 +519,7 @@ class BeanDataSheetPage(QWidget):
         pns_section = QWidget()
         pns_layout = QVBoxLayout(pns_section)
         pns_layout.setContentsMargins(0, 0, 0, 0)
-        self.actual_pns_score_label = QLabel("PHILIPPINE NATIONAL STANDARD")
+        self.actual_pns_score_label = QLabel("PNS SCORE")
         self.actual_pns_score_label.setObjectName("bean_sheet_score_label")
         self.actual_pns_score_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.actual_pns_score_label.setWordWrap(True)
@@ -533,7 +533,7 @@ class BeanDataSheetPage(QWidget):
         moisture_section = QWidget()
         moisture_layout = QVBoxLayout(moisture_section)
         moisture_layout.setContentsMargins(0, 0, 0, 0)
-        self.actual_moisture_score_label = QLabel("MOISTURE CONTENT")
+        self.actual_moisture_score_label = QLabel("MOISTURE SCORE")
         self.actual_moisture_score_label.setObjectName(
             "bean_sheet_score_label"
         )

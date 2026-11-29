@@ -3607,11 +3607,11 @@ class HardwareCompatibilityTests(unittest.TestCase):
         page.update_pricing_summary("85", "90", "₱ 1,250.00")
         self.assertEqual(
             page.actual_pns_score_label.text(),
-            "PHILIPPINE NATIONAL STANDARD:",
+            "PNS SCORE",
         )
         self.assertEqual(
             page.actual_moisture_score_label.text(),
-            "MOISTURE CONTENT",
+            "MOISTURE SCORE",
         )
         self.assertEqual(page.actual_total_price_label.text(), "TOTAL PRICE")
         self.assertEqual(page.actual_pns_score_value.text(), "85")
@@ -4634,7 +4634,17 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
 
         self.assertEqual(page.data_table.rowCount(), 1)
+        self.assertEqual(page.COLUMNS[0], "BATCH ID")
         self.assertEqual(page.data_table.item(0, 1).text(), "4")
+        for column in range(page.data_table.columnCount()):
+            self.assertEqual(
+                page.data_table.item(0, column).textAlignment(),
+                Qt.AlignmentFlag.AlignCenter,
+            )
+            self.assertEqual(
+                page.data_table.horizontalHeaderItem(column).textAlignment(),
+                Qt.AlignmentFlag.AlignCenter,
+            )
 
     def test_quality_normalization_recognizes_slaty_beans(self):
         self.assertEqual(normalize_quality_category("slaty beans"), "SLATY")

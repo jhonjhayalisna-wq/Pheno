@@ -66,7 +66,7 @@ def get_batch_by_id(batch_id: str) -> BatchRecord | None:
 
 class BatchHistoryPage(QWidget):
     COLUMNS = (
-        "BATCH NO",
+        "BATCH ID",
         "TOTAL BEANS",
         "GOOD BEAN\nWEIGHT",
         "GOOD",
@@ -90,6 +90,10 @@ class BatchHistoryPage(QWidget):
         self.data_table = QTableWidget(0, len(self.COLUMNS))
         self.data_table.setObjectName("batch_history_table")
         self.data_table.setHorizontalHeaderLabels(self.COLUMNS)
+        for column in range(len(self.COLUMNS)):
+            self.data_table.horizontalHeaderItem(column).setTextAlignment(
+                Qt.AlignmentFlag.AlignCenter
+            )
         self.data_table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers
         )
@@ -128,10 +132,12 @@ class BatchHistoryPage(QWidget):
         self.data_table.setRowCount(len(rows))
         for row_index, values in enumerate(rows):
             for column_index, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.data_table.setItem(
                     row_index,
                     column_index,
-                    QTableWidgetItem(str(value)),
+                    item,
                 )
 
 

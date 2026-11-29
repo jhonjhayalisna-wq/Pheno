@@ -148,6 +148,7 @@ class DatabaseRepository:
                             "SELECT RELEASE_LOCK(%s)",
                             (lock_name,),
                         )
+                        cursor.fetchone()
                     self._close_cursor(cursor)
         except Exception as exc:
             self._record_error(f"Could not create database batch: {exc}")
@@ -814,6 +815,7 @@ class DatabaseRepository:
                             "SELECT RELEASE_LOCK(%s)",
                             ("phenocoater_batch_number",),
                         )
+                        lock_cursor.fetchone()
                     if history_cursor is not None:
                         self._close_cursor(history_cursor)
                     self._close_cursor(lock_cursor)
