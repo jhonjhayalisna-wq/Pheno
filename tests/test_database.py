@@ -77,7 +77,7 @@ class DatabaseRepositoryTests(unittest.TestCase):
         repository.set_error_handler(reported_errors.append)
 
         self.assertFalse(repository.enabled)
-        self.assertIsNone(repository.create_batch(1))
+        self.assertIsNone(repository.create_batch())
         self.assertFalse(repository.save_weight_reading(1, 200.0))
         self.assertIsNone(repository.save_bean(1, "202611290001"))
         self.assertEqual(repository.get_batches(), [])
@@ -90,6 +90,114 @@ class DatabaseRepositoryTests(unittest.TestCase):
 
         self.assertFalse(repository.save_nir_scans(1, [[1.0] * 18]))
         self.assertIn("three 18-channel scans", reported_errors[-1])
+
+    def test_create_batch_assigns_next_number_from_database(self):
+        repository = database_repository.DatabaseRepository()
+
+        class FakeCursor:
+            lastrowid = 42
+
+            def __init__(self):
+                self.statements = []
+
+            def execute(self, query, parameters=None):
+                self.statements.append((query, parameters))
+
+            def fetchone(self):
+                if "GET_LOCK" in self.statements[-1][0]:
+                    return (1,)
+                return None
+
+            def fetchall(self):
+                return [(10, 1), (12, 1)]
+
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def __init__(self):
+                self.fake_cursor = FakeCursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def cursor(self):
+                return self.fake_cursor
+
+            def commit(self):
+                pass
+
+        connection = FakeConnection()
+        with patch.object(repository, "connection", return_value=connection):
+            batch_id = repository.create_batch()
+
+        self.assertEqual(batch_id, 42)
+        insert = next(
+            statement
+            for statement in connection.fake_cursor.statements
+            if "INSERT INTO batches" in statement[0]
+        )
+        self.assertEqual(insert[1], (3,))
+        self.assertIn(
+            (
+                "UPDATE batches SET batch_number = %s WHERE batch_id = %s",
+                (2, 12),
+            ),
+            connection.fake_cursor.statements,
+        )
+
+    def test_batch_totals_are_aggregated_from_database_values(self):
+        repository = database_repository.DatabaseRepository()
+
+        class FakeCursor:
+            def execute(self, query, parameters=None):
+                self.query = query
+                self.parameters = parameters
+
+            def fetchone(self):
+                return (2, 31, 14, 11, 6, 12500.5, 930.25)
+
+            def fetchall(self):
+                return [("GOOD", 14), ("MOLDY", 7), ("UNDEFINED", 6)]
+
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def cursor(self):
+                self.fake_cursor = FakeCursor()
+                return self.fake_cursor
+
+        connection = FakeConnection()
+        with patch.object(repository, "connection", return_value=connection):
+            totals = repository.get_batch_totals()
+
+        self.assertEqual(
+            totals,
+            {
+                "batch_count": 2,
+                "item_count": 31,
+                "good_count": 14,
+                "bad_count": 11,
+                "foreign_count": 6,
+                "weight_grams": 12500.5,
+                "total_value": 930.25,
+                "quality_counts": {
+                    "GOOD": 14,
+                    "MOLDY": 7,
+                    "UNDEFINED": 6,
+                },
+            },
+        )
 
 
 if __name__ == "__main__":

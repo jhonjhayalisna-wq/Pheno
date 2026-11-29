@@ -42,7 +42,7 @@ def get_batches() -> tuple[BatchRecord, ...]:
             process_date = date.today()
         records.append(
             BatchRecord(
-                batch_id=str(row.get("batch_id")),
+                batch_id=f"{int(row.get('batch_number') or 0):04d}",
                 process_date=process_date,
                 price_per_kilo=float(row.get("base_price_per_kg") or 0),
                 total_weight_kg=float(row.get("total_weight_grams") or 0) / 1000,
@@ -117,7 +117,14 @@ class BatchHistoryPage(QWidget):
         self._render_rows()
 
     def _render_rows(self) -> None:
-        rows = (*self.persisted_rows, *self.live_rows)
+        rows_by_batch: dict[str, Sequence[object]] = {}
+        for values in self.persisted_rows:
+            if values:
+                rows_by_batch[str(values[0])] = values
+        for values in self.live_rows:
+            if values and str(values[0]) not in rows_by_batch:
+                rows_by_batch[str(values[0])] = values
+        rows = tuple(rows_by_batch.values())
         self.data_table.setRowCount(len(rows))
         for row_index, values in enumerate(rows):
             for column_index, value in enumerate(values):

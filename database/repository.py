@@ -93,11 +93,47 @@ class DatabaseRepository:
         except Exception:
             _LOGGER.debug("Could not close a database cursor.", exc_info=True)
 
-    def create_batch(self, batch_number: int) -> int | None:
+    @staticmethod
+    def _ensure_continuous_batch_numbers(cursor: Any) -> tuple[int, bool]:
+        cursor.execute(
+            "SELECT batch_id, batch_number FROM batches ORDER BY batch_id"
+        )
+        rows = cursor.fetchall()
+        changed = False
+        for expected_number, row in enumerate(rows, start=1):
+            if isinstance(row, dict):
+                batch_id = int(row["batch_id"])
+                current_number = int(row["batch_number"])
+            else:
+                batch_id, current_number = map(int, row)
+            if current_number != expected_number:
+                cursor.execute(
+                    "UPDATE batches SET batch_number = %s WHERE batch_id = %s",
+                    (expected_number, batch_id),
+                )
+                changed = True
+        return len(rows) + 1, changed
+
+    def create_batch(self) -> int | None:
         try:
             with self.connection() as connection:
                 cursor = connection.cursor()
+                lock_name = "phenocoater_batch_number"
+                lock_acquired = False
                 try:
+                    cursor.execute(
+                        "SELECT GET_LOCK(%s, %s)",
+                        (lock_name, 10),
+                    )
+                    lock_row = cursor.fetchone()
+                    if lock_row is None or lock_row[0] != 1:
+                        raise RuntimeError(
+                            "Could not acquire the batch-number lock."
+                        )
+                    lock_acquired = True
+                    batch_number, _ = self._ensure_continuous_batch_numbers(
+                        cursor
+                    )
                     cursor.execute(
                         "INSERT INTO batches (batch_number) VALUES (%s)",
                         (batch_number,),
@@ -107,9 +143,32 @@ class DatabaseRepository:
                     self._clear_error()
                     return int(batch_id) if batch_id else None
                 finally:
+                    if lock_acquired:
+                        cursor.execute(
+                            "SELECT RELEASE_LOCK(%s)",
+                            (lock_name,),
+                        )
                     self._close_cursor(cursor)
         except Exception as exc:
             self._record_error(f"Could not create database batch: {exc}")
+            return None
+
+    def get_batch_number(self, batch_id: int) -> int | None:
+        try:
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        "SELECT batch_number FROM batches WHERE batch_id = %s",
+                        (batch_id,),
+                    )
+                    row = cursor.fetchone()
+                    self._clear_error()
+                    return int(row[0]) if row is not None else None
+                finally:
+                    self._close_cursor(cursor)
+        except Exception as exc:
+            self._record_error(f"Could not retrieve database batch number: {exc}")
             return None
 
     def save_pricing_snapshot(
@@ -706,9 +765,28 @@ class DatabaseRepository:
     def get_batches(self) -> list[dict[str, Any]]:
         try:
             with self.connection() as connection:
-                cursor = connection.cursor(dictionary=True)
+                lock_cursor = connection.cursor()
+                lock_acquired = False
+                history_cursor = None
                 try:
-                    cursor.execute(
+                    lock_cursor.execute(
+                        "SELECT GET_LOCK(%s, %s)",
+                        ("phenocoater_batch_number", 10),
+                    )
+                    lock_row = lock_cursor.fetchone()
+                    if lock_row is None or lock_row[0] != 1:
+                        raise RuntimeError(
+                            "Could not acquire the batch-number lock."
+                        )
+                    lock_acquired = True
+                    _, numbers_changed = (
+                        self._ensure_continuous_batch_numbers(lock_cursor)
+                    )
+                    if numbers_changed:
+                        connection.commit()
+
+                    history_cursor = connection.cursor(dictionary=True)
+                    history_cursor.execute(
                         """
                         SELECT b.batch_id, b.batch_number, b.status,
                                b.started_at, b.completed_at,
@@ -727,14 +805,91 @@ class DatabaseRepository:
                         ORDER BY b.started_at DESC, b.batch_id DESC
                         """
                     )
-                    rows = list(cursor.fetchall())
+                    rows = list(history_cursor.fetchall())
                     self._clear_error()
                     return rows
                 finally:
-                    self._close_cursor(cursor)
+                    if lock_acquired:
+                        lock_cursor.execute(
+                            "SELECT RELEASE_LOCK(%s)",
+                            ("phenocoater_batch_number",),
+                        )
+                    if history_cursor is not None:
+                        self._close_cursor(history_cursor)
+                    self._close_cursor(lock_cursor)
         except Exception as exc:
             self._record_error(f"Could not retrieve batch history: {exc}")
             return []
+
+    def get_batch_totals(
+        self,
+        started_after: Any | None = None,
+        started_before: Any | None = None,
+    ) -> dict[str, Any]:
+        conditions = ["b.status <> 'ACTIVE'"]
+        parameters: list[Any] = []
+        if started_after is not None:
+            conditions.append("b.started_at >= %s")
+            parameters.append(started_after)
+        if started_before is not None:
+            conditions.append("b.started_at < %s")
+            parameters.append(started_before)
+
+        try:
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        f"""
+                        SELECT COUNT(*),
+                               COALESCE(SUM(b.item_count), 0),
+                               COALESCE(SUM(b.good_bean_count), 0),
+                               COALESCE(SUM(b.bad_bean_count), 0),
+                               COALESCE(SUM(b.foreign_object_count), 0),
+                               COALESCE(SUM(b.total_weight_grams), 0),
+                               COALESCE(SUM(b.total_value), 0)
+                        FROM batches AS b
+                        WHERE {" AND ".join(conditions)}
+                        """,
+                        tuple(parameters),
+                    )
+                    row = cursor.fetchone()
+                    if row is None:
+                        raise RuntimeError(
+                            "The database returned no batch totals."
+                        )
+                    totals = {
+                        "batch_count": int(row[0] or 0),
+                        "item_count": int(row[1] or 0),
+                        "good_count": int(row[2] or 0),
+                        "bad_count": int(row[3] or 0),
+                        "foreign_count": int(row[4] or 0),
+                        "weight_grams": float(row[5] or 0),
+                        "total_value": float(row[6] or 0),
+                    }
+                    cursor.execute(
+                        f"""
+                        SELECT c.quality, COUNT(*)
+                        FROM batches AS b
+                        JOIN beans AS bean ON bean.batch_id = b.batch_id
+                        JOIN camera_classifications AS c
+                          ON c.bean_id = bean.bean_id
+                        WHERE {" AND ".join(conditions)}
+                        GROUP BY c.quality
+                        """,
+                        tuple(parameters),
+                    )
+                    totals["quality_counts"] = {
+                        str(quality).strip().upper(): int(count)
+                        for quality, count in cursor.fetchall()
+                    }
+                    self._clear_error()
+                    return totals
+                finally:
+                    self._close_cursor(cursor)
+        except Exception as exc:
+            self._record_error(f"Could not retrieve batch totals: {exc}")
+            return {}
 
     def get_batch_history_rows(self) -> list[tuple[str, ...]]:
         rows = self.get_batches()

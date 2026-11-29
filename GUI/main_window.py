@@ -369,6 +369,11 @@ class MainWindow(QMainWindow):
             self.batch_history_page.set_persisted_rows(
                 get_batch_history_rows()
             )
+            self.dashboard_page.batch_completed.connect(
+                lambda: self.batch_history_page.set_persisted_rows(
+                    get_batch_history_rows()
+                )
+            )
         self.bean_data_sheet_page.batch_history_updated.connect(
             self.batch_history_page.update_rows
         )

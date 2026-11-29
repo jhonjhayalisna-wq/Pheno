@@ -24,6 +24,35 @@ CREATE TABLE IF NOT EXISTS batches (
   KEY idx_batches_number_started (batch_number, started_at)
 ) ENGINE=InnoDB;
 
+-- Normalize existing batch numbers in database creation order.
+UPDATE batches AS b
+JOIN (
+  SELECT
+    batch_id,
+    ROW_NUMBER() OVER (ORDER BY batch_id) AS expected_batch_number
+  FROM batches
+) AS numbered
+  ON numbered.batch_id = b.batch_id
+SET b.batch_number = numbered.expected_batch_number;
+
+-- Add the unique constraint when it is not already present.
+SET @batch_number_unique_exists = (
+  SELECT COUNT(*)
+  FROM information_schema.statistics
+  WHERE table_schema = DATABASE()
+    AND table_name = 'batches'
+    AND index_name = 'uq_batches_batch_number'
+);
+SET @batch_number_unique_sql =
+  IF(
+    @batch_number_unique_exists = 0,
+    'ALTER TABLE batches ADD UNIQUE KEY uq_batches_batch_number (batch_number)',
+    'SELECT 1'
+  );
+PREPARE batch_number_unique_stmt FROM @batch_number_unique_sql;
+EXECUTE batch_number_unique_stmt;
+DEALLOCATE PREPARE batch_number_unique_stmt;
+
 CREATE TABLE IF NOT EXISTS pricing_snapshots (
   batch_id BIGINT UNSIGNED NOT NULL,
   base_price_per_kg DECIMAL(12, 2) NOT NULL,

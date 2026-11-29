@@ -1126,6 +1126,9 @@ class BeanDataSheetPage(QWidget):
         )
         if final_camera_quality is not None:
             record_metrics["quality"] = str(final_camera_quality)
+            record_metrics["is_foreign_object"] = bool(
+                getattr(dashboard, "current_bean_foreign_object", False)
+            )
         explicit_batch_number = _to_float(metrics.get("batch_number"))
         if explicit_batch_number is not None and explicit_batch_number >= 0:
             provided_batch_number = int(explicit_batch_number)
@@ -1172,6 +1175,7 @@ class BeanDataSheetPage(QWidget):
                         "moisture_score": None,
                         "moisture_classification": None,
                         "quality": "UNDEFINED",
+                        "is_foreign_object": False,
                         "confidence": None,
                         "nir_spectra": [],
                         "nir_classification": None,
@@ -1543,7 +1547,10 @@ class BeanDataSheetPage(QWidget):
             "FOREIGN": 0,
         }
         for record in records:
-            if is_foreign_object_category(record.get("quality")):
+            if (
+                record.get("is_foreign_object")
+                or is_foreign_object_category(record.get("quality"))
+            ):
                 counts["FOREIGN"] += 1
                 continue
             quality = BeanDataSheetPage._filter_category_name(

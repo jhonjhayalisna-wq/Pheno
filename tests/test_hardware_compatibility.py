@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 from GUI.admin_panel import AdminControlPanel, AdminPasswordResetDialog
 from GUI.admin_login import AdminLoginDialog
 from GUI.auth import AdminCredentials, AdminSession, SUPER_ADMIN_ROLE
+from GUI.batch_history import BatchHistoryPage, get_batches
 from GUI.current_batch import BeanDataSheetPage
 from GUI.camera import CameraPage
 from GUI.dashboard import Dashboard
@@ -1341,6 +1342,32 @@ class HardwareCompatibilityTests(unittest.TestCase):
             ],
         )
         self.assertEqual(dashboard.foreign_objects_value.text(), "3")
+
+    def test_all_batch_totals_use_persisted_database_values(self):
+        dashboard = Dashboard()
+        dashboard.database = SimpleNamespace(
+            enabled=True,
+            get_batch_totals=lambda *_args: {
+                "batch_count": 2,
+                "item_count": 31,
+                "good_count": 14,
+                "bad_count": 11,
+                "foreign_count": 6,
+                "weight_grams": 12500.5,
+                "total_value": 930.25,
+                "quality_counts": {"GOOD": 14, "MOLDY": 7},
+            },
+        )
+        dashboard.completed_batches = []
+
+        dashboard.update_all_batches_totals_display()
+
+        self.assertEqual(dashboard.batches_processed_value.text(), "2")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "11")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "14")
+        self.assertEqual(dashboard.foreign_objects_value.text(), "6")
+        self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "7")
+        self.assertEqual(dashboard.grade_legend_labels["A"].text(), "Grade A - 14")
 
     def test_all_batch_totals_period_buttons_filter_completed_batches(self):
         dashboard = Dashboard()
@@ -4571,6 +4598,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             {"quality": "DOUBLE"},
             {"quality": "MOLDY"},
             {"quality": "SLATY"},
+            {"quality": "UNDEFINED", "is_foreign_object": True},
         ]
 
         self.assertEqual(
@@ -4580,8 +4608,33 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "MOLDY": 1,
                 "SLATY": 1,
                 "DEFECTIVE": 3,
+                "FOREIGN": 1,
             },
         )
+
+    def test_batch_history_uses_four_digit_database_batch_number(self):
+        with patch("GUI.batch_history.DatabaseRepository") as repository:
+            repository.return_value.get_batches.return_value = [
+                {
+                    "batch_id": 25,
+                    "batch_number": 4,
+                    "started_at": datetime(2026, 11, 29),
+                }
+            ]
+
+            batches = get_batches()
+
+        self.assertEqual(batches[0].batch_id, "0004")
+
+    def test_batch_history_prefers_persisted_rows_without_duplicates(self):
+        page = BatchHistoryPage()
+        page.update_rows((("0001", "3", "2.00", "2", "1", "1", "", ""),))
+        page.set_persisted_rows(
+            (("0001", "4", "3.00", "2", "1", "1", "", ""),)
+        )
+
+        self.assertEqual(page.data_table.rowCount(), 1)
+        self.assertEqual(page.data_table.item(0, 1).text(), "4")
 
     def test_quality_normalization_recognizes_slaty_beans(self):
         self.assertEqual(normalize_quality_category("slaty beans"), "SLATY")

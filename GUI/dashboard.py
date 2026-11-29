@@ -221,6 +221,7 @@ class Dashboard(QWidget):
     servo_status_received = Signal(int, int)
     servo_sweep_status_received = Signal(int, bool)
     bean_data_updated = Signal(object)
+    batch_completed = Signal()
     EMEET_CAMERA_INDEX = 0
     GRAMS_PER_KILOGRAM = 1000.0
     ARDUINO_PROTOCOL_TIMEOUT_SECONDS = 5.0
@@ -788,9 +789,13 @@ class Dashboard(QWidget):
         else:
             self.current_batch_number = 1
         self.system_has_started = True
-        self.database_batch_id = self.database.create_batch(
-            self.current_batch_number
-        )
+        self.database_batch_id = self.database.create_batch()
+        if self.database_batch_id is not None:
+            database_batch_number = self.database.get_batch_number(
+                self.database_batch_id
+            )
+            if database_batch_number is not None:
+                self.current_batch_number = database_batch_number
         self.database_bean_ids.clear()
 
         self.batch_weight_baseline_grams = (
@@ -904,6 +909,7 @@ class Dashboard(QWidget):
                 pns_score=batch_pns_score,
             )
 
+        self.batch_completed.emit()
         self.update_all_batches_totals_display()
 
     def _reset_current_batch_live_display(self) -> None:
@@ -1889,6 +1895,24 @@ class Dashboard(QWidget):
     def update_all_batches_totals_display(self) -> None:
         now = datetime.now()
         today = now.date()
+        database_totals: dict[str, Any] = {}
+        if self.database.enabled:
+            started_after = None
+            started_before = None
+            if self.selected_totals_period == "TODAY":
+                started_after = datetime.combine(today, datetime.min.time())
+                started_before = started_after + timedelta(days=1)
+            elif self.selected_totals_period == "THIS WEEK":
+                week_start = today - timedelta(days=now.weekday())
+                started_after = datetime.combine(
+                    week_start,
+                    datetime.min.time(),
+                )
+                started_before = started_after + timedelta(days=7)
+            database_totals = self.database.get_batch_totals(
+                started_after,
+                started_before,
+            )
         batches = list(self.completed_batches)
         if self.system_running:
             batches.append(
@@ -1922,23 +1946,42 @@ class Dashboard(QWidget):
         else:
             filtered_batches = batches
 
-        batch_count = len(filtered_batches)
-        total_items = sum(
-            int(record["item_count"]) for record in filtered_batches
-        )
-        good_items = sum(
-            int(record["good_count"]) for record in filtered_batches
-        )
-        total_weight = sum(
-            float(record["weight"]) for record in filtered_batches
-        )
-        total_foreign_objects = sum(
-            int(record["foreign_objects"]) for record in filtered_batches
-        )
-        total_value = sum(
-            float(record["total_value"]) for record in filtered_batches
-        )
-        bad_items = total_items - good_items
+        if database_totals:
+            batch_count = int(database_totals["batch_count"])
+            total_items = int(database_totals["item_count"])
+            good_items = int(database_totals["good_count"])
+            bad_items = int(database_totals["bad_count"])
+            total_weight = float(database_totals["weight_grams"])
+            total_foreign_objects = int(database_totals["foreign_count"])
+            total_value = float(database_totals["total_value"])
+            if self.system_running:
+                batch_count += 1
+                total_items += self.total_bean_count
+                good_items += self.good_bean_count
+                bad_items += self.not_good_bean_count
+                total_weight += self.current_batch_weight_grams
+                total_foreign_objects += self.batch_foreign_objects
+                total_value += self.total_value
+        else:
+            batch_count = len(filtered_batches)
+            total_items = sum(
+                int(record["item_count"]) for record in filtered_batches
+            )
+            good_items = sum(
+                int(record["good_count"]) for record in filtered_batches
+            )
+            total_weight = sum(
+                float(record["weight"]) for record in filtered_batches
+            )
+            total_foreign_objects = sum(
+                int(record["foreign_objects"])
+                for record in filtered_batches
+            )
+            total_value = sum(
+                float(record["total_value"])
+                for record in filtered_batches
+            )
+            bad_items = total_items - good_items
 
         labels: tuple[tuple[QLabel | None, str], ...] = (
             (self.batches_processed_value, str(batch_count)),
@@ -1952,20 +1995,43 @@ class Dashboard(QWidget):
             if label is not None:
                 label.setText(text)
 
-        filtered_grade_counts = {
-            grade: sum(
-                int(record["grade_counts"].get(grade, 0))
-                for record in filtered_batches
-            )
-            for grade in ("A", "B", "C")
-        }
-        filtered_defect_counts = {
-            key: sum(
-                int(record["defect_counts"].get(key, 0))
-                for record in filtered_batches
-            )
-            for key in self.defect_counts
-        }
+        if database_totals:
+            quality_counts = database_totals.get("quality_counts", {})
+            filtered_defect_counts = {
+                key: int(quality_counts.get(key, 0))
+                for key in self.defect_counts
+            }
+            filtered_grade_counts = {
+                "A": int(quality_counts.get("GOOD", 0)),
+                "B": sum(filtered_defect_counts.values()),
+                "C": 0,
+            }
+            if self.system_running:
+                filtered_grade_counts = {
+                    grade: filtered_grade_counts[grade]
+                    + int(self.grade_counts.get(grade, 0))
+                    for grade in ("A", "B", "C")
+                }
+                filtered_defect_counts = {
+                    key: filtered_defect_counts[key]
+                    + int(self.defect_counts.get(key, 0))
+                    for key in self.defect_counts
+                }
+        else:
+            filtered_grade_counts = {
+                grade: sum(
+                    int(record["grade_counts"].get(grade, 0))
+                    for record in filtered_batches
+                )
+                for grade in ("A", "B", "C")
+            }
+            filtered_defect_counts = {
+                key: sum(
+                    int(record["defect_counts"].get(key, 0))
+                    for record in filtered_batches
+                )
+                for key in self.defect_counts
+            }
 
         self.grade_distribution.set_counts(filtered_grade_counts)
         for grade in ("A", "B", "C"):

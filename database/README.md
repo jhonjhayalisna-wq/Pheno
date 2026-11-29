@@ -54,6 +54,10 @@ If XAMPP is configured on another port, set `PHENOCOATER_DB_PORT` accordingly.
 - `system_events`: application/system log entries emitted while a database
   connection is available.
 
+Batch numbers are sequential in database creation order. Legacy duplicate or
+gapped numbers are normalized when batch history is loaded, and the interface
+displays the stored number with four digits.
+
 Camera frames and temporary partial NIR scans are not stored. Sorting status
 `SENT` means the command was written to the serial connection; the current
 Arduino protocol does not report an independent physical-sort confirmation.
