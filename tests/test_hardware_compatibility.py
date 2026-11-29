@@ -3347,8 +3347,9 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 page.spectral_moisture_value.text(),
                 page.spectral_quality_value.text(),
                 page.spectral_confidence_value.text(),
+                page.spectral_bean_id_value.text(),
             ),
-            ("", "", ""),
+            ("", "", "", ""),
         )
         self.assertEqual(
             (
@@ -3387,6 +3388,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             page.spectral_moisture_value,
             page.spectral_quality_value,
             page.spectral_confidence_value,
+            page.spectral_bean_id_value,
         )
 
         self.assertEqual(len(labels), len(values))
@@ -3408,6 +3410,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "bean_count": 1,
                 "batch_number": 1,
                 "batch_weight_grams": 50.0,
+                "nir_confidence": 0.875,
                 "moisture": 6.5,
                 "quality": "GOOD",
             }
@@ -3420,6 +3423,12 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.current_bean_count, 1)
         self.assertEqual(page.average_moisture_content_value.text(), "6.50%")
         self.assertEqual(page.moisture_classification_value.text(), "Ideal")
+        self.assertEqual(page.spectral_confidence_value.text(), "87.5%")
+        self.assertEqual(page.spectral_bean_id_value.text(), "bean-1")
+        self.assertEqual(
+            page.data_table.item(0, 0).text(),
+            page.spectral_bean_id_value.text(),
+        )
         self.assertEqual(page.good_bean_count_value.text(), "1")
         self.assertEqual(page.bad_bean_count_value.text(), "0")
         self.assertEqual(page.actual_pns_score_value.text(), "90")

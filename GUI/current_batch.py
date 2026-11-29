@@ -311,6 +311,11 @@ class BeanDataSheetPage(QWidget):
             "",
             nir_results_layout,
         )
+        self.spectral_bean_id_value = self._create_nir_result_card(
+            "BEAN ID",
+            "",
+            nir_results_layout,
+        )
         spectrum_layout.addLayout(nir_results_layout)
         self.spectrum_chart = SpectrumResponseChart()
         self.spectrum_chart.setObjectName("bean_sheet_spectrum_chart")
@@ -1107,6 +1112,10 @@ class BeanDataSheetPage(QWidget):
             else f"{nir_confidence * 100:.1f}%"
         )
         bean_id = metrics.get("bean_id")
+        bean_id_text = str(bean_id or "").strip()
+        self.spectral_bean_id_value.setText(
+            "" if bean_id_text == "0" * 12 else bean_id_text
+        )
         bean_count = int(_to_float(metrics.get("bean_count")) or 0)
         record_metrics = dict(metrics)
         dashboard = self.sender()
