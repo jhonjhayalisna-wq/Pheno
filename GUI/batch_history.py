@@ -74,7 +74,7 @@ class BatchHistoryPage(QWidget):
         "BAD",
         "FOREIGN",
         "PNS GRADE",
-        "MOISTURE CONTENT\nCLASSIFICATION",
+        "MOISTURE CLASSIFICATION",
     )
 
     def __init__(self):

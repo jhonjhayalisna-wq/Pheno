@@ -3542,7 +3542,17 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.pns_grade_value.text(), "A")
         self.assertEqual(page.current_bean_count, 1)
         self.assertEqual(page.average_moisture_content_value.text(), "6.50%")
-        self.assertEqual(page.moisture_classification_value.text(), "Ideal")
+        self.assertIn(
+            "MOISTURE CLASSIFICATION",
+            [
+                label.text()
+                for label in page.findChildren(
+                    QLabel,
+                    "bean_sheet_summary_title",
+                )
+            ],
+        )
+        self.assertEqual(page.moisture_classification_value.text(), "IDEAL")
         self.assertEqual(page.spectral_confidence_value.text(), "87.5%")
         self.assertEqual(page.spectral_bean_id_value.text(), "bean-1")
         self.assertEqual(
@@ -3936,10 +3946,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_moisture_classification_uses_passed_average_thresholds(self):
         for moisture, expected in (
-            (5.99, "Brittle"),
-            (6.0, "Ideal"),
-            (7.5, "Ideal"),
-            (7.51, "Excessive"),
+            (5.99, "BRITTLE"),
+            (6.0, "IDEAL"),
+            (7.5, "IDEAL"),
+            (7.51, "EXCESSIVE"),
         ):
             with self.subTest(moisture=moisture):
                 page = BeanDataSheetPage()
@@ -4664,10 +4674,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.COLUMNS[0], "BATCH ID")
         self.assertEqual(
             page.COLUMNS[-1],
-            "MOISTURE CONTENT\nCLASSIFICATION",
+            "MOISTURE CLASSIFICATION",
         )
         self.assertEqual(page.data_table.item(0, 1).text(), "4")
-        self.assertEqual(page.data_table.item(0, 7).text(), "Ideal")
+        self.assertEqual(page.data_table.item(0, 7).text(), "IDEAL")
         for column in range(page.data_table.columnCount()):
             self.assertEqual(
                 page.data_table.item(0, column).textAlignment(),

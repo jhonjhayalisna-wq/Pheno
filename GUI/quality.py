@@ -65,10 +65,10 @@ def moisture_content_classification(moisture_percent: object) -> str:
     if not moisture.is_finite():
         return ""
     if moisture < Decimal(6):
-        return "Brittle"
+        return "BRITTLE"
     if moisture <= Decimal("7.5"):
-        return "Ideal"
-    return "Excessive"
+        return "IDEAL"
+    return "EXCESSIVE"
 
 
 def normalize_quality_category(raw_name: object) -> str | None:

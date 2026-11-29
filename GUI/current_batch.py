@@ -224,7 +224,7 @@ class BeanDataSheetPage(QWidget):
             (
                 2,
                 1,
-                "MOISTURE CONTENT CLASSIFICATION",
+                "MOISTURE CLASSIFICATION",
                 "moisture_classification_value",
             ),
         )
