@@ -617,6 +617,7 @@ class PricingSettingsPage(QWidget):
         self.pns_effect_label.setText(f"{100 - moisture_percent}%")
 
     def _update_calculation(self) -> None:
+        self._update_save_inputs_button()
         if self.permission_check is not None and not self.permission_check():
             return
 
@@ -727,19 +728,15 @@ class PricingSettingsPage(QWidget):
                 saved or grade_is_fixed
             )
         self.moisture_effect_slider.setEnabled(not saved)
+        self._update_save_inputs_button()
 
     def _save_inputs_are_valid(self) -> bool:
-        if (
-            not self.base_price_input.text().strip()
-            or not self.base_price_input.hasAcceptableInput()
-        ):
-            return False
-        return all(
-            not field.text() or field.hasAcceptableInput()
-            for field in (
-                *self.moisture_grade_score_inputs.values(),
-                *self.pns_grade_score_inputs.values(),
-            )
+        return self.has_required_pricing_values()
+
+    def _update_save_inputs_button(self) -> None:
+        self.save_inputs_button.setEnabled(
+            bool(self.save_inputs_button.property("saved"))
+            or self.has_required_pricing_values()
         )
 
     def has_required_pricing_values(self) -> bool:

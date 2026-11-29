@@ -2766,7 +2766,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         pricing_page.base_price_input.setText("200")
         pricing_page.moisture_grade_score_inputs["A"].setText("88")
         pricing_page.set_grading_data(7.0, 115, 100)
+        pricing_page.moisture_grade_score_inputs["B"].setText("90")
+        pricing_page.moisture_grade_score_inputs["C"].setText("90")
         pricing_page.pns_grade_score_inputs["B"].setText("90")
+        pricing_page.pns_grade_score_inputs["C"].setText("90")
         pricing_page.set_pns_sample_data(115, 100, 0, 0, 0)
         self.assertEqual(pricing_page.pns_score_input.text(), "90")
         self.assertFalse(
@@ -2796,7 +2799,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         page.base_price_input.setText("200")
         page.moisture_grade_score_inputs["A"].setText("88")
         page.set_grading_data(7.0, 115, 100)
+        page.moisture_grade_score_inputs["B"].setText("90")
+        page.moisture_grade_score_inputs["C"].setText("90")
         page.pns_grade_score_inputs["B"].setText("90")
+        page.pns_grade_score_inputs["C"].setText("90")
         page.set_pns_sample_data(115, 100, 0, 0, 0)
         weight_kg = Dashboard.parse_load_cell_weight_kg(
             "Load Cell 1: 125.00 g"
@@ -2951,7 +2957,11 @@ class HardwareCompatibilityTests(unittest.TestCase):
         page.base_price_input.setText("200.75")
         page.moisture_grade_score_inputs["A"].setText("88.5")
         page.set_grading_data(7.0, 115, 100)
+        page.moisture_grade_score_inputs["B"].setText("90")
+        page.moisture_grade_score_inputs["C"].setText("90")
+        page.pns_grade_score_inputs["A"].setText("100")
         page.pns_grade_score_inputs["B"].setText("90")
+        page.pns_grade_score_inputs["C"].setText("90")
         page.set_pns_sample_data(115, 100, 0, 0, 0)
         page.set_current_weight(2.5)
         self.assertEqual(page.base_price_input.text(), "200.75")
@@ -2971,6 +2981,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
     def test_pricing_total_shows_placeholder_when_scores_are_missing(self):
         page = PricingSettingsPage()
         page.base_price_input.setText("200")
+        self.assertFalse(page.save_inputs_button.isEnabled())
         self.assertEqual(
             page.total_price_result.text(),
             "₱ —",
@@ -2981,6 +2992,30 @@ class HardwareCompatibilityTests(unittest.TestCase):
             "₱ —",
         )
         page.deleteLater()
+
+    def test_save_inputs_requires_all_pricing_values(self):
+        settings = QSettings("PhenoCoater", "PhenoCoater")
+        settings.remove("pricing/inputs")
+        page = PricingSettingsPage()
+        self.addCleanup(page.deleteLater)
+
+        self.assertFalse(page.save_inputs_button.isEnabled())
+        page.base_price_input.setText("250")
+        for grade in ("B", "C"):
+            page.moisture_grade_score_inputs[grade].setText("90")
+            page.pns_grade_score_inputs[grade].setText("90")
+        self.assertTrue(page.save_inputs_button.isEnabled())
+
+        page.pns_grade_score_inputs["C"].clear()
+        self.assertFalse(page.save_inputs_button.isEnabled())
+        page.save_inputs_button.click()
+        self.assertFalse(page.save_inputs_button.property("saved"))
+        self.assertFalse(settings.contains("pricing/inputs/saved"))
+
+        page.pns_grade_score_inputs["C"].setText("90")
+        self.assertTrue(page.save_inputs_button.isEnabled())
+        page.save_inputs_button.click()
+        self.assertTrue(page.save_inputs_button.property("saved"))
 
     def test_pricing_result_keeps_total_card_and_calibration_controls(self):
         previous_style = self.application.styleSheet()
@@ -3604,6 +3639,9 @@ class HardwareCompatibilityTests(unittest.TestCase):
         pricing_page.base_price_input.setText("200")
         pricing_page.moisture_grade_score_inputs["A"].setText("100")
         pricing_page.pns_grade_score_inputs["A"].setText("100")
+        for grade in ("B", "C"):
+            pricing_page.moisture_grade_score_inputs[grade].setText("90")
+            pricing_page.pns_grade_score_inputs[grade].setText("90")
 
         window.bean_data_sheet_page.update_dashboard_metrics(
             {
