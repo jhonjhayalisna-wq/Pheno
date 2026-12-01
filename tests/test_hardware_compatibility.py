@@ -23,7 +23,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
@@ -1696,8 +1696,49 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard = Dashboard()
         self.addCleanup(dashboard.close)
         dashboard.resize(1200, 900)
+        batch_option = dashboard._create_defect_batch_option(
+            "0001",
+            "Dec 02",
+            batch_id=1,
+            accessible_name="Batch 0001",
+            parent=dashboard.defect_batch_options_widget,
+        )
+        dashboard.defect_batch_option_buttons.append((batch_option, 1))
+        dashboard._update_defect_batch_option_states()
         dashboard.show()
         self.application.processEvents()
+
+        self.assertEqual(
+            dashboard.defect_batch_popup.palette()
+            .color(QPalette.ColorRole.Window)
+            .name(),
+            "#2b1a10",
+        )
+        self.assertEqual(
+            dashboard.defect_batch_scroll.viewport()
+            .palette()
+            .color(QPalette.ColorRole.Window)
+            .name(),
+            "#2b1a10",
+        )
+        batch_name = batch_option.findChild(
+            QLabel,
+            "dashboard_defect_batch_label",
+        )
+        batch_date = batch_option.findChild(
+            QLabel,
+            "dashboard_defect_batch_date",
+        )
+        self.assertEqual(
+            batch_name.palette().color(QPalette.ColorRole.WindowText).name(),
+            "#fdf3e0",
+        )
+        self.assertEqual(batch_name.font().pixelSize(), 15)
+        self.assertEqual(
+            batch_date.palette().color(QPalette.ColorRole.WindowText).name(),
+            "#ecc98a",
+        )
+        self.assertEqual(batch_date.font().pixelSize(), 13)
 
         panel_size = dashboard.defect_panel.size()
         button = dashboard.defect_batch_button

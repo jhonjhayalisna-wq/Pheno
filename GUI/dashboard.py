@@ -523,10 +523,19 @@ class Dashboard(QWidget):
                 border: 1px solid rgba(224, 165, 38, 0.5);
                 border-radius: 12px;
             }
+            QScrollArea#dashboard_defect_batch_scroll,
+            QWidget#dashboard_defect_batch_viewport,
+            QWidget#dashboard_defect_batch_options {
+                background-color: #2b1a10;
+                color: #fdf3e0;
+            }
             QPushButton#dashboard_defect_batch_option {
                 background: transparent;
                 border: none;
                 border-radius: 7px;
+                color: #fdf3e0;
+                font-size: 15px;
+                font-weight: 600;
                 text-align: left;
                 padding: 0;
             }
@@ -537,12 +546,15 @@ class Dashboard(QWidget):
                 background-color: #e0a526;
             }
             QLabel#dashboard_defect_batch_label {
+                background: transparent;
                 color: #fdf3e0;
                 font-size: 15px;
+                font-weight: 600;
             }
             QLabel#dashboard_defect_batch_date {
+                background: transparent;
                 color: #ecc98a;
-                font-size: 12px;
+                font-size: 13px;
             }
             QPushButton#dashboard_defect_batch_option[selected="true"]
             QLabel#dashboard_defect_batch_label {
@@ -553,7 +565,9 @@ class Dashboard(QWidget):
                 color: #4a2a10;
             }
             QScrollArea#dashboard_defect_batch_scroll {
-                background: transparent;
+                border: none;
+            }
+            QWidget#dashboard_defect_batch_viewport {
                 border: none;
             }
             QFrame#dashboard_defect_batch_divider {
@@ -619,12 +633,16 @@ class Dashboard(QWidget):
 
     def _update_defect_batch_option_states(self) -> None:
         for option, batch_id in self.defect_batch_option_buttons:
+            selected = batch_id == self.selected_defect_batch_id
             option.setProperty(
                 "selected",
-                batch_id == self.selected_defect_batch_id,
+                selected,
             )
             option.style().unpolish(option)
             option.style().polish(option)
+            for label in option.findChildren(QLabel):
+                label.style().unpolish(label)
+                label.style().polish(label)
 
     def _position_defect_batch_button(self) -> None:
         if not hasattr(self, "defect_batch_button"):
@@ -3296,6 +3314,10 @@ class Dashboard(QWidget):
         self.defect_batch_popup.setObjectName(
             "dashboard_defect_batch_popup"
         )
+        self.defect_batch_popup.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
+        )
         self.defect_batch_popup.setFixedWidth(230)
         self.defect_batch_popup.setMaximumHeight(250)
         self.defect_batch_popup.installEventFilter(self)
@@ -3330,7 +3352,20 @@ class Dashboard(QWidget):
         )
         self.defect_batch_scroll.setMaximumHeight(200)
         self.defect_batch_scroll.setWidgetResizable(True)
+        viewport = self.defect_batch_scroll.viewport()
+        viewport.setObjectName("dashboard_defect_batch_viewport")
+        viewport.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
+        )
         self.defect_batch_options_widget = QWidget()
+        self.defect_batch_options_widget.setObjectName(
+            "dashboard_defect_batch_options"
+        )
+        self.defect_batch_options_widget.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
+        )
         self.defect_batch_options_layout = QVBoxLayout(
             self.defect_batch_options_widget
         )
