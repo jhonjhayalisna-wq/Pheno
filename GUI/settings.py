@@ -159,6 +159,7 @@ class SettingsPage(QWidget):
         connection_form.setHorizontalSpacing(10)
         connection_form.setVerticalSpacing(8)
         port_input = QComboBox()
+        port_input.setObjectName("arduino_port_input")
         self.arduino_port_input = port_input
         add_centered_form_row(connection_form, "ARDUINO", port_input)
         baud_input = QLineEdit()

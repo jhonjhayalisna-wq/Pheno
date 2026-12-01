@@ -13,11 +13,14 @@ const unsigned long IR_DEBOUNCE_MS = 40;
 const unsigned long IDLE_STEP_INTERVAL_MS = 10000;
 const unsigned long SERVO_STEP_INTERVAL_MS = 15;
 const unsigned long BACK_SORT_SETTLE_MS = 2500;
-const unsigned long WEIGHT_SAMPLE_INTERVAL_MS = 200;
-const unsigned long WEIGHT_STABLE_TIMEOUT_MS = 15000;
+const unsigned long BACK_WEIGHT_SETTLE_MS = 500;
+const unsigned long WEIGHT_SAMPLE_INTERVAL_MS = 50;
+const unsigned long WEIGHT_STABLE_TIMEOUT_MS = 3000;
 const unsigned long NIR_SCAN_SEQUENCE_TIMEOUT_MS = 10000;
 const unsigned long NIR_CLASSIFICATION_TIMEOUT_MS = 5000;
 const float WEIGHT_STABILITY_TOLERANCE_GRAMS = 0.5f;
+const uint8_t WEIGHT_AVERAGE_SAMPLE_COUNT = 5;
+const unsigned int WEIGHT_STABLE_SAMPLE_COUNT = 6;
 const uint16_t STEPPER_STEPS_PER_REV = 4076;
 const unsigned long STEPPER_STEP_INTERVAL_US = 1466;
 const uint32_t CALIBRATION_MAGIC = 0x50484331UL;
@@ -125,6 +128,10 @@ int sweepDirection[2] = {1, 1};
 unsigned long lastServoStepAt[2] = {0, 0};
 unsigned int stableWeightSamples = 0;
 float lastWeightGrams = NAN;
+float weightSampleBuffer[WEIGHT_AVERAGE_SAMPLE_COUNT] = {};
+float weightSampleSum = 0.0f;
+uint8_t weightSampleCount = 0;
+uint8_t nextWeightSampleIndex = 0;
 float measuredGoodWeightGrams = 0.0f;
 uint8_t frontNirScanCount = 0;
 bool sampleActive = false;
@@ -326,6 +333,10 @@ void setBackState(BackState state)
   {
     stableWeightSamples = 0;
     lastWeightGrams = NAN;
+    weightSampleSum = 0.0f;
+    weightSampleCount = 0;
+    nextWeightSampleIndex = 0;
+    lastWeightSampleAt = 0;
     weightErrorReported = false;
   }
 }
@@ -531,8 +542,9 @@ bool readWeightGrams(
 )
 {
   if (!loadCell.is_ready()) return false;
-  float raw = loadCell.read_average(5);
-  weightGrams = (raw - static_cast<float>(offset)) / scale;
+  long raw = loadCell.read();
+  weightGrams =
+    (static_cast<float>(raw) - static_cast<float>(offset)) / scale;
   if (!isfinite(weightGrams)) return false;
   if (weightGrams < 0.0f) weightGrams = 0.0f;
   return true;
@@ -554,20 +566,24 @@ void BackProcess()
     case BACK_IDLE:
       break;
     case BACK_SORT:
-      if (now - backStateStartedAt >= BACK_SORT_SETTLE_MS)
+    {
+      unsigned long settleMs =
+        backBeanClass == BEAN_GOOD
+          ? BACK_WEIGHT_SETTLE_MS
+          : BACK_SORT_SETTLE_MS;
+      if (now - backStateStartedAt < settleMs) break;
+      if (backBeanClass == BEAN_GOOD)
       {
-        if (backBeanClass == BEAN_GOOD)
-        {
-          setBackState(BACK_WEIGH);
-        }
-        else
-        {
-          backBeanClass = BEAN_UNDEFINED;
-          backFree = true;
-          setBackState(BACK_IDLE);
-        }
+        setBackState(BACK_WEIGH);
+      }
+      else
+      {
+        backBeanClass = BEAN_UNDEFINED;
+        backFree = true;
+        setBackState(BACK_IDLE);
       }
       break;
+    }
     case BACK_WEIGH:
       if (!cellIsCalibrated(CALIBRATED_CELL_1))
       {
@@ -579,7 +595,6 @@ void BackProcess()
         break;
       }
       if (now - lastWeightSampleAt < WEIGHT_SAMPLE_INTERVAL_MS) break;
-      lastWeightSampleAt = now;
       if (now - backStateStartedAt > WEIGHT_STABLE_TIMEOUT_MS)
       {
         if (!weightErrorReported)
@@ -589,6 +604,8 @@ void BackProcess()
         }
         break;
       }
+      if (!loadCell1.is_ready()) break;
+      lastWeightSampleAt = now;
       {
         float currentGood = 0.0f;
         if (!readWeightGrams(
@@ -605,8 +622,27 @@ void BackProcess()
           break;
         }
         weightErrorReported = false;
+
+        if (weightSampleCount < WEIGHT_AVERAGE_SAMPLE_COUNT)
+        {
+          weightSampleBuffer[nextWeightSampleIndex] = currentGood;
+          weightSampleSum += currentGood;
+          weightSampleCount++;
+        }
+        else
+        {
+          weightSampleSum -= weightSampleBuffer[nextWeightSampleIndex];
+          weightSampleBuffer[nextWeightSampleIndex] = currentGood;
+          weightSampleSum += currentGood;
+        }
+        nextWeightSampleIndex =
+          (nextWeightSampleIndex + 1) % WEIGHT_AVERAGE_SAMPLE_COUNT;
+        if (weightSampleCount < WEIGHT_AVERAGE_SAMPLE_COUNT) break;
+
+        float filteredWeightGrams =
+          weightSampleSum / WEIGHT_AVERAGE_SAMPLE_COUNT;
         if (isfinite(lastWeightGrams) &&
-            fabs(currentGood - lastWeightGrams) <=
+            fabs(filteredWeightGrams - lastWeightGrams) <=
               WEIGHT_STABILITY_TOLERANCE_GRAMS)
         {
           stableWeightSamples++;
@@ -615,10 +651,10 @@ void BackProcess()
         {
           stableWeightSamples = 0;
         }
-        lastWeightGrams = currentGood;
-        if (stableWeightSamples >= 3)
+        lastWeightGrams = filteredWeightGrams;
+        if (stableWeightSamples >= WEIGHT_STABLE_SAMPLE_COUNT)
         {
-          measuredGoodWeightGrams = currentGood;
+          measuredGoodWeightGrams = filteredWeightGrams;
           setBackState(BACK_TOTAL);
         }
       }

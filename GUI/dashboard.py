@@ -145,6 +145,25 @@ class _InferenceTask(QRunnable):
             )
 
 
+class _WeightReadingTask(QRunnable):
+    def __init__(
+        self,
+        database: Any,
+        batch_id: int,
+        weight_grams: float,
+    ) -> None:
+        super().__init__()
+        self.database = database
+        self.batch_id = batch_id
+        self.weight_grams = weight_grams
+
+    def run(self) -> None:
+        self.database.save_weight_reading(
+            self.batch_id,
+            self.weight_grams,
+        )
+
+
 class GradeDistributionWidget(QWidget):
     def __init__(self) -> None:
         super().__init__()
@@ -266,6 +285,8 @@ class Dashboard(QWidget):
         self.current_bean_camera_quality: str | None = None
         self.ai_inference_pool = QThreadPool(self)
         self.ai_inference_pool.setMaxThreadCount(1)
+        self.weight_reading_pool = QThreadPool(self)
+        self.weight_reading_pool.setMaxThreadCount(1)
         self.ai_inference_busy = False
         self.ai_inference_token = 0
         self.ai_inference_task: _InferenceTask | None = None
@@ -367,6 +388,8 @@ class Dashboard(QWidget):
         self.database_batch_id: int | None = None
         self.database_bean_ids: dict[str, int] = {}
         self.selected_totals_period = "ALL TIME"
+        self._database_totals_cache: dict[str, Any] = {}
+        self._database_totals_cache_period: str | None = None
         self.nir_sample_spectra = []
         self.nir_pending_spectrum = None
         self.collecting_nir_scans = False
@@ -672,16 +695,11 @@ class Dashboard(QWidget):
                     self.nir_message_received.emit(message)
                     self.handle_servo_status(message)
                     weight_grams = self.parse_load_cell_weight_grams(message)
-                    if weight_grams is not None:
+                    if weight_grams is not None and weight_grams >= 0:
                         weight_kg = weight_grams / self.GRAMS_PER_KILOGRAM
                         self.current_weight_kg = weight_kg
                         self.good_weight_grams = weight_grams
                         self._update_batch_weight(weight_grams)
-                        if self.database_batch_id is not None:
-                            self.database.save_weight_reading(
-                                self.database_batch_id,
-                                weight_grams,
-                            )
                         self.weight_readings_changed.emit(weight_grams)
                         if self.system_running:
                             self.update_batch_weight_value(
@@ -689,15 +707,26 @@ class Dashboard(QWidget):
                             )
                         self.current_weight_changed.emit(weight_kg)
                         self.emit_bean_data_update()
+                        if self.database_batch_id is not None:
+                            self.weight_reading_pool.start(
+                                _WeightReadingTask(
+                                    self.database,
+                                    self.database_batch_id,
+                                    weight_grams,
+                                )
+                            )
                         self._set_arduino_status(
                             f"Live load-cell reading: {weight_kg:.3f} kg"
+                        )
+                    elif weight_grams is not None:
+                        self._set_arduino_status(
+                            "Invalid load-cell reading; keeping the last valid weight."
                         )
                     elif message.startswith(
                         (
                             "ERROR: HX711 not ready.",
                         )
                     ):
-                        self._clear_current_weight()
                         self._set_arduino_status(message)
                     elif message.startswith(
                         (
@@ -1181,29 +1210,22 @@ class Dashboard(QWidget):
         self,
         batch_weight_grams: float | None,
     ) -> None:
-        if batch_weight_grams is None:
-            self.batch_weight_value.setText("0")
-            self.current_batch_weight_grams = 0.0
-            self.update_quality_totals_display()
-            self.update_all_batches_totals_display()
+        if (
+            batch_weight_grams is None
+            or not isfinite(batch_weight_grams)
+            or batch_weight_grams < 0
+        ):
             return
         self.current_batch_weight_grams = max(0.0, batch_weight_grams)
         self.batch_weight_value.setText(f"{batch_weight_grams:.2f}")
         self.update_quality_totals_display()
-        self.update_all_batches_totals_display()
+        self.update_all_batches_totals_display(refresh_database=False)
 
     def update_batch_weight_display(self, weight_kg: float | None) -> None:
-        if weight_kg is None:
-            self.batch_weight_value.setText("0")
-            self.current_batch_weight_grams = 0.0
-            self.update_quality_totals_display()
-            self.update_all_batches_totals_display()
+        if weight_kg is None or not isfinite(weight_kg) or weight_kg < 0:
             return
         weight_grams = weight_kg * self.GRAMS_PER_KILOGRAM
-        self.current_batch_weight_grams = max(0.0, weight_grams)
-        self.batch_weight_value.setText(f"{weight_grams:.2f}")
-        self.update_quality_totals_display()
-        self.update_all_batches_totals_display()
+        self.update_batch_weight_value(weight_grams)
 
     def update_current_seed_id(self, bean_number: int) -> None:
         if bean_number <= 0:
@@ -1894,7 +1916,11 @@ class Dashboard(QWidget):
             button.setChecked(button.text() == period)
         self.update_all_batches_totals_display()
 
-    def update_all_batches_totals_display(self) -> None:
+    def update_all_batches_totals_display(
+        self,
+        *,
+        refresh_database: bool = True,
+    ) -> None:
         now = datetime.now()
         today = now.date()
         database_totals: dict[str, Any] = {}
@@ -1911,9 +1937,24 @@ class Dashboard(QWidget):
                     datetime.min.time(),
                 )
                 started_before = started_after + timedelta(days=7)
-            database_totals = self.database.get_batch_totals(
-                started_after,
-                started_before,
+            if refresh_database:
+                database_totals = self.database.get_batch_totals(
+                    started_after,
+                    started_before,
+                )
+                self._database_totals_cache = database_totals
+                self._database_totals_cache_period = (
+                    self.selected_totals_period
+                )
+            elif (
+                self._database_totals_cache_period
+                == self.selected_totals_period
+            ):
+                database_totals = self._database_totals_cache
+        elif refresh_database:
+            self._database_totals_cache = {}
+            self._database_totals_cache_period = (
+                self.selected_totals_period
             )
         live_pns_grade = (
             pns_grade_from_weighted_count(

@@ -3,6 +3,7 @@
 # pyright: reportOptionalMemberAccess=false, reportOptionalSubscript=false
 
 import os
+import threading
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from datetime import date, datetime
@@ -1373,7 +1374,86 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(dashboard.good_weight_value.text(), "400.00")
 
         dashboard.update_batch_weight_display(None)
-        self.assertEqual(dashboard.batch_weight_value.text(), "0")
+        self.assertEqual(dashboard.batch_weight_value.text(), "1275.00")
+
+    def test_load_cell_error_and_disconnect_preserve_last_valid_weight(self):
+        dashboard = Dashboard()
+        page = BeanDataSheetPage()
+        dashboard.bean_data_updated.connect(page.update_dashboard_metrics)
+        dashboard.current_weight_kg = 0.1256
+        dashboard.good_weight_grams = 125.6
+        dashboard.current_batch_weight_grams = 125.6
+        dashboard.batch_weight_value.setText("125.60")
+        dashboard.emit_bean_data_update()
+        self.assertEqual(page.total_weight_value.text(), "125.60 g")
+
+        message = b"ERROR: HX711 not ready.\n"
+        dashboard.arduino_port = "COM-test"
+        dashboard.arduino_serial = SimpleNamespace(
+            in_waiting=len(message),
+            read=lambda _size: message,
+            close=lambda: None,
+        )
+        dashboard.read_arduino_messages(
+            SimpleNamespace(device="COM-test")
+        )
+
+        self.assertEqual(dashboard.batch_weight_value.text(), "125.60")
+        self.assertEqual(page.total_weight_value.text(), "125.60 g")
+        self.assertEqual(dashboard.current_batch_weight_grams, 125.6)
+
+        dashboard.close_arduino_serial()
+        self.assertIsNone(dashboard.current_weight_kg)
+        self.assertEqual(dashboard.batch_weight_value.text(), "125.60")
+        self.assertEqual(page.total_weight_value.text(), "125.60 g")
+
+        page.deleteLater()
+        dashboard.close()
+
+    def test_weight_reading_updates_ui_before_background_database_save(self):
+        dashboard = Dashboard()
+        page = BeanDataSheetPage()
+        dashboard.bean_data_updated.connect(page.update_dashboard_metrics)
+        dashboard.system_running = True
+        dashboard.batch_weight_baseline_grams = 0.0
+        dashboard.database_batch_id = 1
+        save_started = threading.Event()
+        save_finished = threading.Event()
+        release_save = threading.Event()
+        save_thread_ids = []
+        caller_thread_id = threading.get_ident()
+
+        def blocked_save(_batch_id, _weight_grams):
+            save_thread_ids.append(threading.get_ident())
+            save_started.set()
+            release_save.wait(2.0)
+            save_finished.set()
+
+        dashboard.database.save_weight_reading = blocked_save
+        message = b"Load Cell 1: 125.60 g\n"
+        dashboard.arduino_port = "COM-test"
+        dashboard.arduino_serial = SimpleNamespace(
+            is_open=True,
+            in_waiting=len(message),
+            read=lambda _size: message,
+            close=lambda: None,
+            write=lambda _command: None,
+        )
+        try:
+            dashboard.read_arduino_messages(
+                SimpleNamespace(device="COM-test")
+            )
+            self.assertTrue(save_started.wait(1.0))
+            self.assertFalse(save_finished.is_set())
+            self.assertEqual(dashboard.batch_weight_value.text(), "125.60")
+            self.assertEqual(page.total_weight_value.text(), "125.60 g")
+        finally:
+            release_save.set()
+            self.assertTrue(dashboard.weight_reading_pool.waitForDone(2000))
+            page.deleteLater()
+            dashboard.close()
+
+        self.assertNotEqual(save_thread_ids, [caller_thread_id])
 
     def test_all_batch_totals_display_good_and_bad_bean_counts(self):
         dashboard = Dashboard()
@@ -3665,15 +3745,18 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.pns_grade_value.text(), "A")
         self.assertEqual(page.current_bean_count, 1)
         self.assertEqual(page.average_moisture_content_value.text(), "6.50%")
+        summary_titles = [
+            label.text()
+            for label in page.findChildren(
+                QLabel,
+                "bean_sheet_summary_title",
+            )
+        ]
+        self.assertIn("BATCH WEIGHT", summary_titles)
+        self.assertNotIn("TOTAL WEIGHT", summary_titles)
         self.assertIn(
             "MOISTURE CLASSIFICATION",
-            [
-                label.text()
-                for label in page.findChildren(
-                    QLabel,
-                    "bean_sheet_summary_title",
-                )
-            ],
+            summary_titles,
         )
         self.assertEqual(page.moisture_classification_value.text(), "IDEAL")
         self.assertEqual(page.spectral_confidence_value.text(), "87.5%")

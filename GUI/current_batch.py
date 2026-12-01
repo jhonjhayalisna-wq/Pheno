@@ -2,7 +2,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal, QVariantAnimation
 from PySide6.QtGui import QColor, QGuiApplication, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QBoxLayout,
@@ -147,6 +147,16 @@ class BeanDataSheetPage(QWidget):
         self.moisture_grade_scores: dict[str, float] | None = None
         self.current_bean_count = 0
         self.current_batch_weight_grams: float | None = None
+        self._displayed_total_weight_grams: float | None = None
+        self._target_total_weight_grams: float | None = None
+        self.total_weight_animation = QVariantAnimation(self)
+        self.total_weight_animation.setDuration(180)
+        self.total_weight_animation.valueChanged.connect(
+            self._display_animated_total_weight
+        )
+        self.total_weight_animation.finished.connect(
+            self._finish_total_weight_animation
+        )
         self.current_table_title = "All Bean"
         self.batch_snapshot: dict[str, Any] = {
             "bean_id": "0" * 12,
@@ -219,7 +229,7 @@ class BeanDataSheetPage(QWidget):
         summary_grid.setVerticalSpacing(6)
         summary_cards = (
             (0, 0, "BATCH ID", "batch_number_value"),
-            (0, 1, "TOTAL WEIGHT", "total_weight_value"),
+            (0, 1, "BATCH WEIGHT", "total_weight_value"),
             (1, 1, "PNS GRADE", "pns_grade_value"),
             (2, 0, "AVERAGE MOISTURE CONTENT", "average_moisture_content_value"),
             (
@@ -1095,6 +1105,47 @@ class BeanDataSheetPage(QWidget):
         self.data_table.setRowCount(0)
         self._populate_table(title)
 
+    def _display_animated_total_weight(self, value: Any) -> None:
+        weight_grams = _to_float(value)
+        if weight_grams is None:
+            return
+        self._displayed_total_weight_grams = weight_grams
+        self.total_weight_value.setText(f"{weight_grams:,.2f} g")
+
+    def _finish_total_weight_animation(self) -> None:
+        if self._target_total_weight_grams is not None:
+            self._display_animated_total_weight(
+                self._target_total_weight_grams
+            )
+
+    def _set_total_weight_display(self, weight_grams: float) -> None:
+        if not math.isfinite(weight_grams) or weight_grams < 0:
+            return
+        self.current_batch_weight_grams = weight_grams
+        if (
+            self._target_total_weight_grams is not None
+            and math.isclose(
+                weight_grams,
+                self._target_total_weight_grams,
+                abs_tol=0.005,
+            )
+        ):
+            return
+        self._target_total_weight_grams = weight_grams
+        if (
+            self._displayed_total_weight_grams is None
+            or not self.isVisible()
+        ):
+            self.total_weight_animation.stop()
+            self._display_animated_total_weight(weight_grams)
+            return
+        self.total_weight_animation.stop()
+        self.total_weight_animation.setStartValue(
+            self._displayed_total_weight_grams
+        )
+        self.total_weight_animation.setEndValue(weight_grams)
+        self.total_weight_animation.start()
+
     def update_dashboard_metrics(self, metrics: Mapping[str, Any]) -> None:
         self.batch_snapshot.update(metrics)
         moisture = _to_float(metrics.get("moisture"))
@@ -1230,17 +1281,12 @@ class BeanDataSheetPage(QWidget):
             batch_weight = _to_float(
                 self.batch_snapshot.get("cumulative_weight_grams")
             )
-        self.total_weight_value.setText(
-            (
-                f"{batch_weight:,.2f} g"
-                if batch_weight is not None
-                else (
-                    "0.00 g"
-                    if self.batch_started
-                    else ""
-                )
-            )
-        )
+        if batch_weight is None or batch_weight < 0:
+            batch_weight = self.current_batch_weight_grams
+        if batch_weight is not None:
+            self._set_total_weight_display(batch_weight)
+        elif self.batch_started:
+            self._set_total_weight_display(0.0)
         self.current_batch_weight_grams = batch_weight
 
         # PNS grade and bean count are scoped to this measured batch.

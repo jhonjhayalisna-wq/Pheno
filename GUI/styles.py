@@ -2389,6 +2389,11 @@ QLineEdit#weight_serial_command_input {
     selection-color: $dark_text;
 }
 
+#settings_page QComboBox#arduino_port_input,
+#settings_page QComboBox#arduino_port_input QAbstractItemView {
+    color: $text;
+}
+
 QLineEdit:focus,
 QComboBox:focus,
 QSpinBox:focus,
@@ -3055,7 +3060,7 @@ QComboBox#camera_antiflicker_selector {
 
 #settings_page #ai_model_browse_button {
     background-color: $card;
-    border-color: $header_border;
+    border: 1px solid $header_border;
     color: $text;
 }
 
