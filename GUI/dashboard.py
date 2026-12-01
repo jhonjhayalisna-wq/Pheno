@@ -62,15 +62,29 @@ from PySide6.QtWidgets import (
     QComboBox,
     QPushButton,
     QProgressBar,
+    QScrollArea,
 )
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPoint,
+    QRunnable,
+    QSize,
+    QThreadPool,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
+    QIcon,
     QImage,
     QPainter,
+    QPainterPath,
     QPixmap,
     QResizeEvent,
+    QShowEvent,
 )
 from PySide6.QtMultimedia import QMediaDevices
 from .animated_button import AnimatedButton
@@ -391,6 +405,14 @@ class Dashboard(QWidget):
         self.selected_totals_period = "ALL TIME"
         self._database_totals_cache: dict[str, Any] = {}
         self._database_totals_cache_period: str | None = None
+        self.selected_defect_batch_id: int | None = None
+        self.selected_defect_batch_label = "ALL BATCHES"
+        self.selected_defect_counts: dict[str, int] | None = None
+        self.processed_defect_batches: list[dict[str, Any]] = []
+        self.defect_batch_option_buttons: list[
+            tuple[QPushButton, int | None]
+        ] = []
+        self._defect_batch_dashboard_shown = False
         self.nir_sample_spectra = []
         self.nir_pending_spectrum = None
         self.collecting_nir_scans = False
@@ -423,6 +445,8 @@ class Dashboard(QWidget):
         }
 
         self.setup_ui()
+        self.batch_completed.connect(self._reload_defect_batches)
+        self._reload_defect_batches()
         self.update_all_batches_totals_display()
         self.set_nir_model_path(self.nir_model_path, log_result=False)
         self.set_nir_moisture_model_path(
@@ -435,15 +459,347 @@ class Dashboard(QWidget):
         self.update_arduino_status()
         self.arduino_timer.start(100)
 
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            watched is getattr(self, "defect_panel", None)
+            and event.type() == QEvent.Type.Resize
+        ):
+            self._position_defect_batch_button()
+        elif (
+            watched is getattr(self, "defect_batch_popup", None)
+            and event.type() == QEvent.Type.Hide
+        ):
+            self._update_defect_batch_button_style()
+        return super().eventFilter(watched, event)
+
+    def _create_defect_batch_option(
+        self,
+        label: str,
+        date_text: str,
+        *,
+        batch_id: int | None = None,
+        accessible_name: str,
+        parent: QWidget | None = None,
+    ) -> QPushButton:
+        option = QPushButton(parent)
+        option.setObjectName("dashboard_defect_batch_option")
+        option.setFixedHeight(32)
+        option.setAccessibleName(accessible_name)
+        row = QHBoxLayout(option)
+        row.setContentsMargins(8, 0, 8, 0)
+        row.setSpacing(6)
+
+        name_label = QLabel(label)
+        name_label.setObjectName("dashboard_defect_batch_label")
+        name_label.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+            True,
+        )
+        name_label.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Preferred,
+        )
+        date_label = QLabel(date_text)
+        date_label.setObjectName("dashboard_defect_batch_date")
+        date_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        date_label.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+            True,
+        )
+        row.addWidget(name_label)
+        row.addWidget(date_label)
+        option.clicked.connect(
+            lambda: self._select_defect_batch(batch_id, label)
+        )
+        return option
+
+    def _set_defect_batch_popup_style(self) -> None:
+        self.defect_batch_popup.setStyleSheet("""
+            QFrame#dashboard_defect_batch_popup {
+                background-color: #2b1a10;
+                border: 1px solid rgba(224, 165, 38, 0.5);
+                border-radius: 12px;
+            }
+            QPushButton#dashboard_defect_batch_option {
+                background: transparent;
+                border: none;
+                border-radius: 7px;
+                text-align: left;
+                padding: 0;
+            }
+            QPushButton#dashboard_defect_batch_option:hover {
+                background-color: rgba(224, 165, 38, 0.18);
+            }
+            QPushButton#dashboard_defect_batch_option[selected="true"] {
+                background-color: #e0a526;
+            }
+            QLabel#dashboard_defect_batch_label {
+                color: #fdf3e0;
+                font-size: 15px;
+            }
+            QLabel#dashboard_defect_batch_date {
+                color: #ecc98a;
+                font-size: 12px;
+            }
+            QPushButton#dashboard_defect_batch_option[selected="true"]
+            QLabel#dashboard_defect_batch_label {
+                color: #2a1508;
+            }
+            QPushButton#dashboard_defect_batch_option[selected="true"]
+            QLabel#dashboard_defect_batch_date {
+                color: #4a2a10;
+            }
+            QScrollArea#dashboard_defect_batch_scroll {
+                background: transparent;
+                border: none;
+            }
+            QFrame#dashboard_defect_batch_divider {
+                background-color: rgba(224, 165, 38, 0.3);
+                border: none;
+            }
+        """)
+
+    @staticmethod
+    def _create_defect_filter_icon(color: str) -> QIcon:
+        pixmap = QPixmap(20, 20)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        path = QPainterPath()
+        path.moveTo(2, 2)
+        path.lineTo(18, 2)
+        path.lineTo(11, 9)
+        path.lineTo(11, 15)
+        path.lineTo(10, 18)
+        path.lineTo(9, 15)
+        path.lineTo(9, 9)
+        path.closeSubpath()
+        bounds = path.boundingRect()
+        path.translate(
+            pixmap.width() / 2 - bounds.center().x(),
+            pixmap.height() / 2 - bounds.center().y(),
+        )
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        painter.drawPath(path)
+        painter.end()
+        return QIcon(pixmap)
+
+    def _update_defect_batch_button_style(self) -> None:
+        selected_batch = self.selected_defect_batch_id is not None
+        popup_open = self.defect_batch_popup.isVisible()
+        icon_color = "#2a1508" if selected_batch else "#e0a526"
+        background = (
+            "qlineargradient(x1:0, y1:0, x2:1, y2:1, "
+            "stop:0 #e0a526, stop:1 #f7c948)"
+            if selected_batch
+            else "rgba(255, 235, 200, 0.09)"
+        )
+        border = (
+            "#f7c948"
+            if popup_open
+            else "#e0a526"
+            if selected_batch
+            else "rgba(224, 165, 38, 0.5)"
+        )
+        self.defect_batch_button.setIcon(
+            self._create_defect_filter_icon(icon_color)
+        )
+        self.defect_batch_button.setStyleSheet(
+            "QPushButton#dashboard_defect_batch_selector {"
+            f"background: {background};"
+            f"border: 1px solid {border};"
+            "border-radius: 10px;"
+            "padding: 0;"
+            "}"
+        )
+
+    def _update_defect_batch_option_states(self) -> None:
+        for option, batch_id in self.defect_batch_option_buttons:
+            option.setProperty(
+                "selected",
+                batch_id == self.selected_defect_batch_id,
+            )
+            option.style().unpolish(option)
+            option.style().polish(option)
+
+    def _position_defect_batch_button(self) -> None:
+        if not hasattr(self, "defect_batch_button"):
+            return
+        margins = self.defect_layout.contentsMargins()
+        x = (
+            self.defect_panel.width()
+            - margins.right()
+            - self.defect_batch_button.width()
+        )
+        y = self.defect_title_label.y() + (
+            self.defect_title_label.height()
+            - self.defect_batch_button.height()
+        ) // 2
+        self.defect_batch_button.move(max(0, x), max(0, y))
+        self.defect_batch_button.raise_()
+
+    @staticmethod
+    def _format_defect_batch_date(batch: Mapping[str, Any]) -> str:
+        value = batch.get("completed_at") or batch.get("started_at")
+        if isinstance(value, (date, datetime)):
+            return value.strftime("%b %d")
+        if isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value).strftime("%b %d")
+            except ValueError:
+                return ""
+        return ""
+
+    def _reload_defect_batches(self) -> None:
+        if self.database.enabled:
+            self.processed_defect_batches = (
+                self.database.get_processed_batches()
+            )
+        else:
+            self.processed_defect_batches = []
+
+        while self.defect_batch_options_layout.count():
+            item = self.defect_batch_options_layout.takeAt(0)
+            if item is None:
+                continue
+            option = item.widget()
+            if option is not None:
+                option.hide()
+                option.deleteLater()
+
+        self.defect_batch_option_buttons = [
+            (self.defect_batch_all_button, None)
+        ]
+        batch_count = len(self.processed_defect_batches)
+        count_label = self.defect_batch_all_button.findChild(
+            QLabel,
+            "dashboard_defect_batch_date",
+        )
+        if count_label is not None:
+            count_label.setText(
+                f"{batch_count} "
+                f"{'batch' if batch_count == 1 else 'batches'}"
+            )
+
+        self.defect_batch_divider.setVisible(batch_count > 0)
+        self.defect_batch_scroll.setVisible(batch_count > 0)
+        for batch in self.processed_defect_batches:
+            batch_id = int(batch["batch_id"])
+            label = f"{int(batch.get('batch_number') or 0):04d}"
+            completed_date = self._format_defect_batch_date(batch)
+            option = self._create_defect_batch_option(
+                label,
+                completed_date,
+                batch_id=batch_id,
+                accessible_name=(
+                    f"Batch {label}"
+                    + (f", {completed_date}" if completed_date else "")
+                ),
+                parent=self.defect_batch_options_widget,
+            )
+            self.defect_batch_options_layout.addWidget(option)
+            self.defect_batch_option_buttons.append((option, batch_id))
+
+        selected_batch = next(
+            (
+                batch
+                for batch in self.processed_defect_batches
+                if int(batch["batch_id"]) == self.selected_defect_batch_id
+            ),
+            None,
+        )
+        if self.selected_defect_batch_id is not None and selected_batch is None:
+            self.selected_defect_batch_id = None
+            self.selected_defect_batch_label = "ALL BATCHES"
+            self.selected_defect_counts = None
+        elif (
+            selected_batch is not None
+            and self.selected_defect_batch_id is not None
+        ):
+            self.selected_defect_batch_label = (
+                f"{int(selected_batch.get('batch_number') or 0):04d}"
+            )
+            self.selected_defect_counts = (
+                self.database.get_defect_counts_for_batch(
+                    self.selected_defect_batch_id
+                )
+            )
+
+        self.defect_title_label.setText(
+            f"DEFECT BREAKDOWN - {self.selected_defect_batch_label}"
+        )
+        self._update_defect_batch_option_states()
+        self._update_defect_batch_button_style()
+        self.defect_batch_popup.adjustSize()
+
+    def _select_defect_batch(
+        self,
+        batch_id: int | None,
+        label: str,
+    ) -> None:
+        self.selected_defect_batch_id = batch_id
+        self.selected_defect_batch_label = label
+        if batch_id is None:
+            self.selected_defect_counts = None
+        elif self.database.enabled:
+            self.selected_defect_counts = (
+                self.database.get_defect_counts_for_batch(batch_id)
+            )
+        else:
+            self.selected_defect_counts = {}
+
+        self.defect_title_label.setText(
+            f"DEFECT BREAKDOWN - {label}"
+        )
+        self.defect_batch_popup.hide()
+        self._update_defect_batch_option_states()
+        self._update_defect_batch_button_style()
+        self.update_all_batches_totals_display(refresh_database=False)
+
+    def _toggle_defect_batch_popup(self) -> None:
+        if self.defect_batch_popup.isVisible():
+            self.defect_batch_popup.hide()
+            return
+
+        self.defect_batch_popup.adjustSize()
+        panel_right = self.defect_panel.mapToGlobal(
+            QPoint(
+                self.defect_panel.width()
+                - self.defect_layout.contentsMargins().right(),
+                0,
+            )
+        ).x()
+        button_bottom = self.defect_batch_button.mapToGlobal(
+            QPoint(0, self.defect_batch_button.height())
+        ).y()
+        self.defect_batch_popup.move(
+            panel_right - self.defect_batch_popup.width(),
+            button_bottom,
+        )
+        self.defect_batch_popup.show()
+        self.defect_batch_popup.raise_()
+        self._update_defect_batch_button_style()
+
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
 
         self.update_responsive_layout()
+        self._position_defect_batch_button()
         frame = self.last_ai_frame
         if frame is None:
             frame = self.last_frame
         if frame is not None:
             self.render_camera_frame(frame, rotate=frame is self.last_frame)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._defect_batch_dashboard_shown:
+            self._reload_defect_batches()
+        else:
+            self._defect_batch_dashboard_shown = True
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.set_ir_sample_active(False)
@@ -951,6 +1307,9 @@ class Dashboard(QWidget):
         self.current_batch_total_price = (
             float(total_price) if total_price is not None else 0.0
         )
+        self.current_batch_total_price_value.setText(
+            f"₱ {self.current_batch_total_price:,.2f}"
+        )
         if self.system_running:
             self.update_all_batches_totals_display(refresh_database=False)
 
@@ -965,7 +1324,7 @@ class Dashboard(QWidget):
     def _reset_current_batch_live_display(self) -> None:
         self.batch_weight_value.setText("0")
         self.foreign_object_count_value.setText("0")
-        self.good_weight_value.setText("0.00")
+        self.current_batch_total_price_value.setText("₱ 0.00")
         self.bean_count_value.setText("0")
 
     def _update_system_controls(self, status: str) -> None:
@@ -1924,7 +2283,6 @@ class Dashboard(QWidget):
             self.good_batch_weight_grams = 0.0
             self.not_good_batch_weight_grams = 0.0
 
-        self.good_weight_value.setText(f"{self.good_batch_weight_grams:.2f}")
         self.bean_count_value.setText(str(total_count))
 
     def set_totals_period(self, period: str) -> None:
@@ -2107,6 +2465,13 @@ class Dashboard(QWidget):
                     int(record["defect_counts"].get(key, 0))
                     for record in filtered_batches
                 )
+                for key in self.defect_counts
+            }
+
+        if self.selected_defect_batch_id is not None:
+            selected_defect_counts = self.selected_defect_counts or {}
+            filtered_defect_counts = {
+                key: int(selected_defect_counts.get(key, 0))
                 for key in self.defect_counts
             }
 
@@ -2716,7 +3081,7 @@ class Dashboard(QWidget):
         self.cards = [
             self.create_card("BATCH WEIGHT", "0", "grams"),
             self.create_card("FOREIGN OBJECT COUNT", "0", "objects"),
-            self.create_card("GOOD BEAN WEIGHT", "0", "grams"),
+            self.create_card("TOTAL PRICE", "₱ 0.00"),
             self.create_card("BEAN COUNT", "0", "Good and bad beans"),
         ]
         batch_weight_value = self.cards[0].findChild(QLabel, "card_value")
@@ -2732,10 +3097,15 @@ class Dashboard(QWidget):
             raise RuntimeError("The foreign-object-count card has no value label.")
         self.foreign_object_count_value = foreign_object_count_value
 
-        good_weight_value = self.cards[2].findChild(QLabel, "card_value")
-        if good_weight_value is None:
-            raise RuntimeError("The good-weight card has no value label.")
-        self.good_weight_value = good_weight_value
+        current_batch_total_price_value = self.cards[2].findChild(
+            QLabel,
+            "card_value",
+        )
+        if current_batch_total_price_value is None:
+            raise RuntimeError("The total-price card has no value label.")
+        self.current_batch_total_price_value = (
+            current_batch_total_price_value
+        )
 
         bean_count_value = self.cards[3].findChild(QLabel, "card_value")
         if bean_count_value is None:
@@ -2880,7 +3250,80 @@ class Dashboard(QWidget):
         defect_layout.setSpacing(6)
         defect_title = QLabel("DEFECT BREAKDOWN - ALL BATCHES")
         defect_title.setObjectName("dashboard_breakdown_title")
+        self.defect_title_label = defect_title
         defect_layout.addWidget(defect_title)
+
+        self.defect_panel = defect_panel
+        self.defect_layout = defect_layout
+        self.defect_batch_button = QPushButton(defect_panel)
+        defect_panel.installEventFilter(self)
+        self.defect_batch_button.setObjectName(
+            "dashboard_defect_batch_selector"
+        )
+        self.defect_batch_button.setFixedSize(40, 36)
+        self.defect_batch_button.setIconSize(QSize(20, 20))
+        self.defect_batch_button.setToolTip("Select batch")
+        self.defect_batch_button.setAccessibleName("Select batch")
+        self.defect_batch_button.clicked.connect(
+            self._toggle_defect_batch_popup
+        )
+
+        self.defect_batch_popup = QFrame(
+            defect_panel,
+            Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint,
+        )
+        self.defect_batch_popup.setObjectName(
+            "dashboard_defect_batch_popup"
+        )
+        self.defect_batch_popup.setFixedWidth(230)
+        self.defect_batch_popup.setMaximumHeight(250)
+        self.defect_batch_popup.installEventFilter(self)
+        popup_layout = QVBoxLayout(self.defect_batch_popup)
+        popup_layout.setContentsMargins(6, 6, 6, 6)
+        popup_layout.setSpacing(4)
+
+        self.defect_batch_all_button = self._create_defect_batch_option(
+            "ALL BATCHES",
+            "0 batches",
+            accessible_name="All batches",
+        )
+        popup_layout.addWidget(self.defect_batch_all_button)
+        self.defect_batch_option_buttons = [
+            (self.defect_batch_all_button, None)
+        ]
+        self.defect_batch_divider = QFrame()
+        self.defect_batch_divider.setObjectName(
+            "dashboard_defect_batch_divider"
+        )
+        self.defect_batch_divider.setFrameShape(QFrame.Shape.HLine)
+        self.defect_batch_divider.setFixedHeight(1)
+        popup_layout.addWidget(self.defect_batch_divider)
+
+        self.defect_batch_scroll = QScrollArea()
+        self.defect_batch_scroll.setObjectName(
+            "dashboard_defect_batch_scroll"
+        )
+        self.defect_batch_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.defect_batch_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.defect_batch_scroll.setMaximumHeight(200)
+        self.defect_batch_scroll.setWidgetResizable(True)
+        self.defect_batch_options_widget = QWidget()
+        self.defect_batch_options_layout = QVBoxLayout(
+            self.defect_batch_options_widget
+        )
+        self.defect_batch_options_layout.setContentsMargins(0, 0, 0, 0)
+        self.defect_batch_options_layout.setSpacing(2)
+        self.defect_batch_scroll.setWidget(
+            self.defect_batch_options_widget
+        )
+        popup_layout.addWidget(self.defect_batch_scroll)
+        self.defect_batch_divider.hide()
+        self.defect_batch_scroll.hide()
+        self._set_defect_batch_popup_style()
+        self._update_defect_batch_option_states()
+        self._update_defect_batch_button_style()
 
         defect_names = (
             ("MOLDY", "Moldy"),

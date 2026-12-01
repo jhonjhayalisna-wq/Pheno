@@ -266,6 +266,104 @@ class DatabaseRepositoryTests(unittest.TestCase):
             },
         )
 
+    def test_processed_batches_use_dashboard_processed_definition(self):
+        repository = database_repository.DatabaseRepository()
+        batch_rows = [
+            {
+                "batch_id": 42,
+                "batch_number": 5,
+                "completed_at": None,
+                "started_at": None,
+            }
+        ]
+
+        class FakeCursor:
+            query = ""
+            parameters = None
+
+            def execute(self, query, parameters=None):
+                self.query = query
+                self.parameters = parameters
+
+            def fetchall(self):
+                return batch_rows
+
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def __init__(self):
+                self.fake_cursor = FakeCursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def cursor(self, dictionary=False):
+                self.dictionary = dictionary
+                return self.fake_cursor
+
+        connection = FakeConnection()
+        with patch.object(repository, "connection", return_value=connection):
+            rows = repository.get_processed_batches()
+
+        self.assertTrue(connection.dictionary)
+        self.assertIn("b.status <> 'ACTIVE'", connection.fake_cursor.query)
+        for data_column in (
+            "b.item_count",
+            "b.good_bean_count",
+            "b.bad_bean_count",
+            "b.foreign_object_count",
+        ):
+            self.assertIn(f"{data_column} > 0", connection.fake_cursor.query)
+        self.assertIn("ORDER BY b.batch_number DESC", connection.fake_cursor.query)
+        self.assertIsNone(connection.fake_cursor.parameters)
+        self.assertEqual(rows, batch_rows)
+
+    def test_batch_defect_counts_filter_with_parameterized_batch_id(self):
+        repository = database_repository.DatabaseRepository()
+
+        class FakeCursor:
+            query = ""
+            parameters = None
+
+            def execute(self, query, parameters=None):
+                self.query = query
+                self.parameters = parameters
+
+            def fetchall(self):
+                return [("Moldy", 2), ("slaty", 1)]
+
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def __init__(self):
+                self.fake_cursor = FakeCursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def cursor(self):
+                return self.fake_cursor
+
+        connection = FakeConnection()
+        with patch.object(repository, "connection", return_value=connection):
+            counts = repository.get_defect_counts_for_batch(42)
+
+        query = connection.fake_cursor.query
+        self.assertIn("JOIN beans AS bean", query)
+        self.assertIn("JOIN camera_classifications AS c", query)
+        self.assertIn("c.quality", query)
+        self.assertIn("b.batch_id = %s", query)
+        self.assertEqual(connection.fake_cursor.parameters, (42,))
+        self.assertEqual(counts, {"MOLDY": 2, "SLATY": 1})
+
     def test_batch_schema_migrates_total_value_to_total_price(self):
         schema_path = Path(__file__).parents[1] / "database" / "schema.sql"
         schema = schema_path.read_text(encoding="utf-8")

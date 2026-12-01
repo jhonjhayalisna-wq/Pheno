@@ -1365,9 +1365,14 @@ class HardwareCompatibilityTests(unittest.TestCase):
             [
                 "BATCH WEIGHT",
                 "FOREIGN OBJECT COUNT",
-                "GOOD BEAN WEIGHT",
+                "TOTAL PRICE",
                 "BEAN COUNT",
             ],
+        )
+        dashboard.update_current_batch_total_price(Decimal("12.34"))
+        self.assertEqual(
+            dashboard.current_batch_total_price_value.text(),
+            "₱ 12.34",
         )
 
         dashboard.awaiting_bean_classification = True
@@ -1385,7 +1390,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.current_batch_weight_grams = 700.0
         dashboard.update_quality_totals_display()
         self.assertEqual(dashboard.bean_count_value.text(), "7")
-        self.assertEqual(dashboard.good_weight_value.text(), "400.00")
+        self.assertEqual(dashboard.good_batch_weight_grams, 400.0)
 
         dashboard.update_batch_weight_display(None)
         self.assertEqual(dashboard.batch_weight_value.text(), "1275.00")
@@ -1539,6 +1544,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         with patch("GUI.dashboard.DatabaseRepository") as repository_class:
             repository = repository_class.return_value
             repository.enabled = True
+            repository.get_processed_batches.return_value = []
             repository.get_batch_totals.return_value = {
                 "batch_count": 4,
                 "item_count": 12,
@@ -1593,6 +1599,140 @@ class HardwareCompatibilityTests(unittest.TestCase):
             dashboard.grade_distribution.grade_counts,
             {"A": 2, "B": 1, "C": 0},
         )
+
+    def test_defect_batch_selector_filters_only_the_defect_breakdown(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        processed_batches = [
+            {
+                "batch_id": 42,
+                "batch_number": 5,
+                "completed_at": None,
+                "started_at": datetime(2026, 11, 30),
+            }
+        ]
+        load_calls = []
+        queried_batch_ids = []
+        dashboard.database = SimpleNamespace(
+            enabled=True,
+            get_processed_batches=lambda: (
+                load_calls.append(True) or processed_batches
+            ),
+            get_defect_counts_for_batch=lambda batch_id: (
+                queried_batch_ids.append(batch_id)
+                or {"MOLDY": 3, "BROKEN": 1}
+            ),
+        )
+
+        dashboard._reload_defect_batches()
+
+        self.assertEqual(
+            dashboard.defect_batch_all_button.findChild(
+                QLabel,
+                "dashboard_defect_batch_date",
+            ).text(),
+            "1 batch",
+        )
+        batch_option = dashboard.defect_batch_option_buttons[1][0]
+        self.assertEqual(
+            batch_option.findChild(
+                QLabel,
+                "dashboard_defect_batch_label",
+            ).text(),
+            "0005",
+        )
+        self.assertEqual(
+            batch_option.findChild(
+                QLabel,
+                "dashboard_defect_batch_date",
+            ).text(),
+            "Nov 30",
+        )
+
+        batch_option.click()
+
+        self.assertEqual(queried_batch_ids, [42])
+        self.assertEqual(
+            dashboard.defect_title_label.text(),
+            "DEFECT BREAKDOWN - 0005",
+        )
+        self.assertEqual(
+            dashboard.defect_count_labels["MOLDY"].text(),
+            "3",
+        )
+        self.assertEqual(
+            dashboard.defect_count_labels["SLATY"].text(),
+            "0",
+        )
+        self.assertEqual(
+            dashboard.batches_processed_value.text(),
+            "0",
+        )
+
+        dashboard.defect_batch_all_button.click()
+        self.assertEqual(
+            dashboard.defect_title_label.text(),
+            "DEFECT BREAKDOWN - ALL BATCHES",
+        )
+        self.assertEqual(queried_batch_ids, [42])
+        dashboard.batch_completed.emit()
+        self.assertEqual(len(load_calls), 2)
+
+    def test_defect_batch_filter_popup_is_icon_only_overlay(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        dashboard.resize(1200, 900)
+        dashboard.show()
+        self.application.processEvents()
+
+        panel_size = dashboard.defect_panel.size()
+        button = dashboard.defect_batch_button
+        self.assertEqual((button.width(), button.height()), (40, 36))
+        self.assertEqual(
+            (button.iconSize().width(), button.iconSize().height()),
+            (20, 20),
+        )
+        self.assertEqual(button.text(), "")
+        self.assertEqual(button.toolTip(), "Select batch")
+        self.assertEqual(button.accessibleName(), "Select batch")
+        self.assertFalse(button.icon().isNull())
+        icon_image = button.icon().pixmap(button.iconSize()).toImage()
+        icon_pixels = [
+            (x, y)
+            for y in range(icon_image.height())
+            for x in range(icon_image.width())
+            if icon_image.pixelColor(x, y).alpha() > 0
+        ]
+        self.assertTrue(icon_pixels)
+        icon_center_x = (
+            min(x for x, _ in icon_pixels)
+            + max(x for x, _ in icon_pixels)
+        ) / 2
+        icon_center_y = (
+            min(y for _, y in icon_pixels)
+            + max(y for _, y in icon_pixels)
+        ) / 2
+        self.assertAlmostEqual(
+            icon_center_x,
+            (icon_image.width() - 1) / 2,
+            delta=0.75,
+        )
+        self.assertAlmostEqual(
+            icon_center_y,
+            (icon_image.height() - 1) / 2,
+            delta=0.75,
+        )
+
+        button.click()
+        self.application.processEvents()
+        self.assertTrue(dashboard.defect_batch_popup.isVisible())
+        self.assertEqual(dashboard.defect_batch_popup.width(), 230)
+        self.assertEqual(dashboard.defect_panel.size(), panel_size)
+
+        button.click()
+        self.application.processEvents()
+        self.assertFalse(dashboard.defect_batch_popup.isVisible())
+        self.assertEqual(dashboard.defect_panel.size(), panel_size)
 
     def test_empty_start_stop_does_not_count_as_processed_batch(self):
         dashboard = Dashboard()
@@ -3036,6 +3176,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.update_current_batch_total_price(Decimal("12.34"))
 
         self.assertEqual(finalized_batches, [])
+        self.assertEqual(
+            dashboard.current_batch_total_price_value.text(),
+            "₱ 12.34",
+        )
         self.assertEqual(dashboard.total_value_value.text(), "₱ 12.34")
         dashboard.system_running = False
         dashboard._finalize_batch_totals()
@@ -4137,6 +4281,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             "90",
             "₱ 1,250.00",
         )
+        window.pricing_page.total_price_updated.emit(Decimal("1250.00"))
         self.assertEqual(
             window.bean_data_sheet_page.actual_pns_score_value.text(),
             "85",
@@ -4148,6 +4293,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(
             window.bean_data_sheet_page.actual_total_price_value.text(),
             "₱ 1,250.00",
+        )
+        self.assertEqual(
+            window.dashboard_page.current_batch_total_price_value.text(),
+            window.bean_data_sheet_page.actual_total_price_value.text(),
         )
 
     def test_pricing_uses_current_batch_grade_and_weight(self):
@@ -4607,7 +4756,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(dashboard.batch_weight_value.text(), "0")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "0")
-        self.assertEqual(dashboard.good_weight_value.text(), "0.00")
+        self.assertEqual(
+            dashboard.current_batch_total_price_value.text(),
+            "₱ 0.00",
+        )
         self.assertEqual(dashboard.bean_count_value.text(), "0")
 
         send_serial_lines(

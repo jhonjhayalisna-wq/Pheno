@@ -823,6 +823,70 @@ class DatabaseRepository:
             self._record_error(f"Could not retrieve batch history: {exc}")
             return []
 
+    def get_processed_batches(self) -> list[dict[str, Any]]:
+        try:
+            with self.connection() as connection:
+                cursor = connection.cursor(dictionary=True)
+                try:
+                    cursor.execute(
+                        """
+                        SELECT b.batch_id, b.batch_number,
+                               b.completed_at, b.started_at
+                        FROM batches AS b
+                        WHERE b.status <> 'ACTIVE'
+                          AND (
+                            b.item_count > 0
+                            OR b.good_bean_count > 0
+                            OR b.bad_bean_count > 0
+                            OR b.foreign_object_count > 0
+                          )
+                        ORDER BY b.batch_number DESC
+                        """
+                    )
+                    rows = list(cursor.fetchall())
+                    self._clear_error()
+                    return rows
+                finally:
+                    self._close_cursor(cursor)
+        except Exception as exc:
+            self._record_error(f"Could not retrieve processed batches: {exc}")
+            return []
+
+    def get_defect_counts_for_batch(
+        self,
+        batch_id: int,
+    ) -> dict[str, int]:
+        try:
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        """
+                        SELECT c.quality, COUNT(*)
+                        FROM batches AS b
+                        JOIN beans AS bean ON bean.batch_id = b.batch_id
+                        JOIN camera_classifications AS c
+                          ON c.bean_id = bean.bean_id
+                        WHERE b.status <> 'ACTIVE'
+                          AND b.batch_id = %s
+                        GROUP BY c.quality
+                        """,
+                        (batch_id,),
+                    )
+                    counts = {
+                        str(quality).strip().upper(): int(count)
+                        for quality, count in cursor.fetchall()
+                    }
+                    self._clear_error()
+                    return counts
+                finally:
+                    self._close_cursor(cursor)
+        except Exception as exc:
+            self._record_error(
+                f"Could not retrieve defects for batch {batch_id}: {exc}"
+            )
+            return {}
+
     def get_batch_totals(
         self,
         started_after: Any | None = None,
