@@ -704,39 +704,113 @@ class HardwareCompatibilityTests(unittest.TestCase):
             page.load_cell_response.toPlainText(),
         )
 
-    def test_weight_settings_sends_serial_command_and_clears_input(self):
+    def test_weight_settings_wizard_sends_start_and_waits_for_matching_prompt(self):
         dashboard = FakeDashboard()
+        dashboard.arduino_connected = True
         page = ResultsPage(dashboard)
-        page.serial_command_input.setText("C")
-        page.send_serial_button.click()
-        self.assertIn(("serial", "C"), dashboard.commands)
-        self.assertEqual(page.serial_command_input.text(), "")
-        self.assertIn("> C", page.load_cell_response.toPlainText())
+        self.assertIsNone(
+            page.findChild(QLineEdit, "weight_serial_command_input")
+        )
 
-    def test_weight_settings_adds_calibration_prefix_to_entered_weight(self):
+        page.primary_button.click()
+
+        self.assertIn(("serial", "C"), dashboard.commands)
+        self.assertIn("> C", page.load_cell_response.toPlainText())
+        self.assertEqual(page.calibration_step, 1)
+        self.assertTrue(page.waiting_for_arduino)
+        self.assertFalse(page.primary_button.isEnabled())
+
+        dashboard.nir_message_received.emit("Load Cell 1: 20.00 g")
+        self.assertEqual(page.calibration_step, 1)
+        self.assertTrue(page.waiting_for_arduino)
+
+        dashboard.nir_message_received.emit(
+            "LOAD CELL 1 CALIBRATION: Empty load cell 1 and send C to tare."
+        )
+        self.assertEqual(page.calibration_step, 2)
+        self.assertFalse(page.waiting_for_arduino)
+        self.assertTrue(page.primary_button.isEnabled())
+
+    def test_weight_settings_wizard_validates_mass_and_finishes_calibration(self):
         dashboard = FakeDashboard()
+        dashboard.arduino_connected = True
         page = ResultsPage(dashboard)
+
+        page.primary_button.click()
+        dashboard.nir_message_received.emit(
+            "LOAD CELL 1 CALIBRATION: Empty load cell 1 and send C to tare."
+        )
+        page.primary_button.click()
         dashboard.nir_message_received.emit(
             "LOAD CELL 1 CALIBRATION: Place a known weight on Load Cell 1 and enter grams."
         )
-        self.assertIn(
-            "ACTUAL WEIGHT IN GRAMS",
-            page.serial_command_input.placeholderText(),
-        )
 
-        page.serial_command_input.setText("20")
-        page.send_serial_command()
-        self.assertIn(("serial", "K1,20"), dashboard.commands)
-        self.assertEqual(page.serial_command_input.text(), "")
+        page.primary_button.click()
+        self.assertEqual(page.wizard_status_label.text(), page.WEIGHT_ERROR)
+        self.assertNotIn(("serial", "K1,0.00"), dashboard.commands)
+
+        page.weight_input.setText("20")
+        page.primary_button.click()
+        self.assertIn(("serial", "K1,20.00"), dashboard.commands)
+        self.assertIn("> K1,20.00", page.load_cell_response.toPlainText())
 
         dashboard.nir_message_received.emit(
             "LOAD CELL 1 CALIBRATION: Remove the weight and send C to finish."
         )
-        self.assertFalse(page.awaiting_calibration_weight)
-        self.assertEqual(
-            page.serial_command_input.placeholderText(),
-            "ENTER ARDUINO COMMAND (FOR EXAMPLE: C)",
+        self.assertEqual(page.calibration_step, 4)
+        page.primary_button.click()
+        self.assertEqual(dashboard.commands[-1], ("serial", "C"))
+        dashboard.nir_message_received.emit(
+            "Calibration complete: good-bean load cell is calibrated."
         )
+        self.assertEqual(page.calibration_step, 5)
+        self.assertEqual(
+            page.instruction_title.text(),
+            "CALIBRATION COMPLETE",
+        )
+        self.assertIn(
+            "Calibration complete: good-bean load cell is calibrated.",
+            page.load_cell_response.toPlainText(),
+        )
+
+    def test_weight_settings_cancel_resets_ui_and_waits_for_arduino_restart(self):
+        dashboard = FakeDashboard()
+        dashboard.arduino_connected = True
+        page = ResultsPage(dashboard)
+
+        page.primary_button.click()
+        self.assertEqual(
+            dashboard.commands,
+            [("serial", "C")],
+        )
+        dashboard.nir_message_received.emit(
+            "LOAD CELL 1 CALIBRATION: Empty load cell 1 and send C to tare."
+        )
+        page.cancel_button.click()
+
+        self.assertEqual(page.calibration_step, 1)
+        self.assertTrue(page.needs_firmware_restart)
+        self.assertFalse(page.primary_button.isEnabled())
+        self.assertIn("Restart the Arduino", page.wizard_status_label.text())
+        self.assertEqual(dashboard.commands, [("serial", "C")])
+
+        dashboard.nir_message_received.emit(
+            "LOAD CELL 1 CALIBRATION: Empty load cell 1 and send C to start."
+        )
+        self.assertFalse(page.needs_firmware_restart)
+        self.assertTrue(page.primary_button.isEnabled())
+
+    def test_weight_settings_disables_wizard_when_arduino_is_disconnected(self):
+        dashboard = FakeDashboard()
+        page = ResultsPage(dashboard)
+
+        self.assertFalse(page.primary_button.isEnabled())
+        self.assertEqual(
+            page.wizard_status_label.text(),
+            "SYSTEM NOT CONNECTED",
+        )
+        dashboard.arduino_connection_changed.emit(True)
+        self.assertTrue(page.primary_button.isEnabled())
 
     def test_ir_bean_count_messages_update_dashboard_total(self):
         dashboard = Dashboard()
