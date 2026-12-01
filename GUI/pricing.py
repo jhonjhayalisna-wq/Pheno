@@ -744,12 +744,15 @@ class PricingSettingsPage(QWidget):
         self._update_save_inputs_button()
 
     def _save_inputs_are_valid(self) -> bool:
-        return self.has_required_pricing_values()
+        return (
+            self.has_required_pricing_values()
+            and self._grade_scores_respect_b_order()
+        )
 
     def _update_save_inputs_button(self) -> None:
         self.save_inputs_button.setEnabled(
             bool(self.save_inputs_button.property("saved"))
-            or self.has_required_pricing_values()
+            or self._save_inputs_are_valid()
         )
 
     def has_required_pricing_values(self) -> bool:
@@ -761,6 +764,21 @@ class PricingSettingsPage(QWidget):
                 *self.pns_grade_score_inputs.values(),
             )
         )
+
+    def _grade_scores_respect_b_order(self) -> bool:
+        for grade_scores in (
+            self.moisture_grade_score_inputs,
+            self.pns_grade_score_inputs,
+        ):
+            grade_b_score = self._entered_value(grade_scores["B"])
+            grade_c_score = self._entered_value(grade_scores["C"])
+            if (
+                grade_b_score is None
+                or grade_c_score is None
+                or grade_c_score > grade_b_score
+            ):
+                return False
+        return True
 
     def _load_saved_inputs(self) -> None:
         settings = QSettings("PhenoCoater", "PhenoCoater")

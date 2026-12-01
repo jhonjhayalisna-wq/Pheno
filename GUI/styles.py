@@ -749,6 +749,12 @@ QScrollArea#admin_page_scroll {
     border-radius: 14px;
 }
 
+#camera_metrics_panel {
+    background-color: white;
+    border: 1px solid #dce5df;
+    border-radius: 14px;
+}
+
 #camera_control_group {
     background-color: #f8faf8;
     border: 1px solid #e5ece7;
@@ -2252,6 +2258,7 @@ QFrame#servo_motor_panel,
 #pricing_price_input_container,
 #pricing_result_row,
 #camera_controls_panel,
+#camera_metrics_panel,
 #camera_control_group,
 #admin_account_card,
 QFrame#bean_sheet_quality_filter_panel {

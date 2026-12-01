@@ -3453,6 +3453,37 @@ class HardwareCompatibilityTests(unittest.TestCase):
         page.save_inputs_button.click()
         self.assertTrue(page.save_inputs_button.property("saved"))
 
+    def test_grade_c_scores_cannot_exceed_grade_b_scores(self):
+        settings = QSettings("PhenoCoater", "PhenoCoater")
+        settings.remove("pricing/inputs")
+        self.addCleanup(settings.remove, "pricing/inputs")
+        page = PricingSettingsPage()
+        self.addCleanup(page.deleteLater)
+
+        page.base_price_input.setText("250")
+        page.moisture_grade_score_inputs["B"].setText("80")
+        page.moisture_grade_score_inputs["C"].setText("80.01")
+        page.pns_grade_score_inputs["B"].setText("90")
+        page.pns_grade_score_inputs["C"].setText("91")
+
+        self.assertTrue(page.has_required_pricing_values())
+        self.assertFalse(page._save_inputs_are_valid())
+        self.assertFalse(page.save_inputs_button.isEnabled())
+        page._save_inputs()
+        self.assertFalse(settings.contains("pricing/inputs/saved"))
+
+        page.pns_grade_score_inputs["C"].setText("90")
+        self.assertTrue(page.has_required_pricing_values())
+        self.assertFalse(page._save_inputs_are_valid())
+        self.assertFalse(page.save_inputs_button.isEnabled())
+
+        page.moisture_grade_score_inputs["C"].setText("80")
+        self.assertTrue(page.has_required_pricing_values())
+        self.assertTrue(page._save_inputs_are_valid())
+        self.assertTrue(page.save_inputs_button.isEnabled())
+        page.save_inputs_button.click()
+        self.assertTrue(page.save_inputs_button.property("saved"))
+
     def test_pricing_result_keeps_total_card_and_calibration_controls(self):
         previous_style = self.application.styleSheet()
         self.application.setStyleSheet(APP_STYLE)
