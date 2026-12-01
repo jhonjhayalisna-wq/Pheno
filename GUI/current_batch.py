@@ -36,6 +36,7 @@ from .quality import (
     pns_grade_from_weighted_count,
 )
 from .spectrum_chart import SpectrumResponseChart
+from .styles import apply_cocoa_gold_colors, COCOA_GOLD_COLORS
 from NIR.as7265x import AS7265XReader
 
 
@@ -620,74 +621,74 @@ class BeanDataSheetPage(QWidget):
 
     @staticmethod
     def _filter_button_stylesheet() -> str:
-        return """
+        return apply_cocoa_gold_colors("""
             QToolButton#bean_sheet_apply_filter_button {
-                background-color: #FFFFFF;
-                border: 1px solid #C9D3CE;
+                background-color: $card;
+                border: 1px solid $header_border;
                 border-radius: 10px;
-                color: #12402A;
+                color: $text;
                 font-size: 25px;
                 font-weight: 700;
                 padding: 0 16px;
             }
             QToolButton#bean_sheet_apply_filter_button:hover {
-                border-color: #8CC4A2;
+                border-color: $gold;
             }
             QToolButton#bean_sheet_apply_filter_button:open,
             QToolButton#bean_sheet_apply_filter_button:pressed {
-                border: 1px solid #2E7D50;
-                outline: 3px solid #D4EBDD;
+                border: 1px solid $gold;
+                outline: 3px solid $header_border;
                 outline-offset: 2px;
             }
             QToolButton#bean_sheet_apply_filter_button::menu-indicator {
-                image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4.5l4 4 4-4' fill='none' stroke='%2312402A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+                image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4.5l4 4 4-4' fill='none' stroke='%23fdf3e0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
                 width: 12px;
                 height: 12px;
                 subcontrol-position: right center;
                 padding-left: 10px;
             }
             QToolButton#bean_sheet_apply_filter_button:open::menu-indicator {
-                image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 7.5l4-4 4 4' fill='none' stroke='%2312402A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+                image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 7.5l4-4 4 4' fill='none' stroke='%23fdf3e0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
             }
-        """
+        """)
 
     @staticmethod
     def _filter_popup_stylesheet() -> str:
-        return """
+        return apply_cocoa_gold_colors("""
             QMenu#bean_sheet_quality_filter_menu {
                 background: transparent;
                 margin: 0px;
                 padding: 0px;
             }
             QFrame#bean_sheet_quality_filter_panel {
-                background-color: #FFFFFF;
-                border: 1px solid #DDE3E0;
+                background-color: $card;
+                border: 1px solid $header_border;
                 border-radius: 14px;
                 padding: 14px;
             }
             QFrame#bean_sheet_filter_divider {
-                background-color: #E3E8E5;
-                color: #E3E8E5;
+                background-color: $header_border;
+                color: $header_border;
                 max-width: 1px;
                 min-width: 1px;
                 margin: 0px 2px;
             }
             QFrame#bean_sheet_filter_group_header {
-                background-color: #E3F3EA;
-                border: 1px solid #BFE0CC;
+                background-color: $header;
+                border: 1px solid $header_border;
                 border-radius: 9px;
                 min-height: 44px;
                 max-height: 44px;
                 margin-bottom: 6px;
             }
             QFrame#bean_sheet_filter_group_header[disabled_filter_group="true"] {
-                background-color: #F1F3F2;
-                border-color: #D8DEDB;
+                background-color: $input;
+                border-color: $header_border;
             }
             QPushButton#bean_sheet_reset_filter_button {
-                color: #12402A;
-                background-color: #E3F3EA;
-                border: 1px solid #BFE0CC;
+                color: $text;
+                background-color: $header;
+                border: 1px solid $header_border;
                 border-radius: 8px;
                 font-size: 18px;
                 font-weight: 700;
@@ -696,7 +697,7 @@ class BeanDataSheetPage(QWidget):
             }
             QRadioButton#bean_sheet_external_filter_radio,
             QRadioButton#bean_sheet_internal_filter_radio {
-                color: #12402A;
+                color: $text;
                 font-size: 30px;
                 font-weight: 700;
                 background-color: transparent;
@@ -711,17 +712,17 @@ class BeanDataSheetPage(QWidget):
             }
             QRadioButton#bean_sheet_external_filter_radio:checked,
             QRadioButton#bean_sheet_internal_filter_radio:checked {
-                color: #12402A;
-                background-color: #CFE8DA;
-                border: 2px solid #2E7D50;
+                color: $text;
+                background-color: $input;
+                border: 2px solid $gold;
                 border-radius: 9px;
             }
             QRadioButton#bean_sheet_external_filter_radio[inactive="true"],
             QRadioButton#bean_sheet_internal_filter_radio[inactive="true"] {
-                color: #98A39D;
+                color: $gold_text;
             }
             QCheckBox#bean_sheet_quality_filter_checkbox {
-                color: #12402A;
+                color: $text;
                 font-size: 30px;
                 min-height: 44px;
                 padding: 0 0 0 10px;
@@ -729,32 +730,32 @@ class BeanDataSheetPage(QWidget):
                 border-radius: 8px;
             }
             QCheckBox#bean_sheet_quality_filter_checkbox:hover {
-                background-color: #F0F6F2;
+                background-color: $header;
             }
             QCheckBox#bean_sheet_quality_filter_checkbox:checked {
-                background-color: #E8F4EC;
+                background-color: $header;
                 font-weight: 600;
             }
             QCheckBox#bean_sheet_quality_filter_checkbox:disabled {
-                color: #98A39D;
-                background-color: #F2F4F3;
+                color: $gold_text;
+                background-color: $input;
             }
             QCheckBox#bean_sheet_quality_filter_checkbox::indicator {
                 width: 30px;
                 height: 30px;
-                border: 1.5px solid #7F9A8C;
+                border: 1.5px solid $header_border;
                 border-radius: 5px;
-                background-color: #FFFFFF;
+                background-color: $input;
             }
             QCheckBox#bean_sheet_quality_filter_checkbox::indicator:hover {
-                border-color: #2E7D50;
+                border-color: $gold;
             }
             QCheckBox#bean_sheet_quality_filter_checkbox::indicator:checked {
-                background-color: #2E7D50;
-                border: 1.5px solid #2E7D50;
+                background-color: $gold;
+                border: 1.5px solid $gold;
                 image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.2l2.4 2.4 6.6-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
             }
-        """
+        """)
 
     def _create_quality_filter_button(self) -> QToolButton:
         button = QToolButton()
@@ -775,7 +776,9 @@ class BeanDataSheetPage(QWidget):
         shadow = QGraphicsDropShadowEffect(filter_panel)
         shadow.setBlurRadius(32)
         shadow.setOffset(0, 12)
-        shadow.setColor(QColor(41, 74, 60, 46))
+        shadow_color = QColor(COCOA_GOLD_COLORS["gold"])
+        shadow_color.setAlpha(46)
+        shadow.setColor(shadow_color)
         filter_panel.setGraphicsEffect(shadow)
         button.setMenu(menu)
         return button

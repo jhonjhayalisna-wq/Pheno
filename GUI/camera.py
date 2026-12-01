@@ -35,6 +35,7 @@ from .camera_controls import (
     apply_camera_stream_settings,
     camera_controls_for_start,
 )
+from .styles import apply_cocoa_gold_colors, COCOA_GOLD_COLORS
 from .quality import (
     is_foreign_object_category,
     normalize_quality_category,
@@ -400,7 +401,9 @@ class CameraPage(QWidget):
             row = QHBoxLayout()
             name = QLabel(label)
             name.setObjectName("camera_metric_label")
-            name.setStyleSheet("color: #6b7280; font-weight: 600;")
+            name.setStyleSheet(
+                f"color: {COCOA_GOLD_COLORS['gold_text']}; font-weight: 600;"
+            )
             val = QLabel(value)
             val.setObjectName("camera_metric_value")
             val.setStyleSheet("font-weight: bold;")
@@ -436,7 +439,10 @@ class CameraPage(QWidget):
 
         self.camera_result_label = QLabel("CAMERA RESULT: NO DETECTION")
         self.camera_result_label.setObjectName("camera_result")
-        self.camera_result_label.setStyleSheet("color: #2e7d4f; font-weight: bold; font-size: 23px;")
+        self.camera_result_label.setStyleSheet(
+            f"color: {COCOA_GOLD_COLORS['gold']}; "
+            "font-weight: bold; font-size: 23px;"
+        )
         preview_layout.addWidget(self.camera_result_label)
 
         start_btn.clicked.connect(self.start_camera)
@@ -663,7 +669,10 @@ class CameraPage(QWidget):
         dialog.setObjectName("camera_full_view_dialog")
         dialog.setWindowTitle("LIVE CAMERA FEED")
         dialog.setStyleSheet(
-            "QDialog#camera_full_view_dialog { background-color: #101512; }"
+            apply_cocoa_gold_colors(
+                "QDialog#camera_full_view_dialog "
+                "{ background-color: $content_start; }"
+            )
         )
         dialog_layout = QVBoxLayout(dialog)
         dialog_layout.setContentsMargins(16, 12, 16, 16)
@@ -671,7 +680,10 @@ class CameraPage(QWidget):
 
         toolbar = QHBoxLayout()
         title = QLabel("LIVE CAMERA")
-        title.setStyleSheet("color: white; font-weight: 700; font-size: 22px;")
+        title.setStyleSheet(
+            f"color: {COCOA_GOLD_COLORS['text']}; "
+            "font-weight: 700; font-size: 22px;"
+        )
         close_button = QPushButton("EXIT FULL VIEW")
         close_button.setObjectName("camera_full_view_close_button")
         close_button.clicked.connect(dialog.reject)

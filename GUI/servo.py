@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .animated_button import AnimatedButton
+from .styles import COCOA_GOLD_COLORS
 
 
 class ServoRadar(QWidget):
@@ -65,7 +66,7 @@ class ServoRadar(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         center, radius = self._geometry()
 
-        painter.setPen(QPen(QColor("#d7dee3"), 1))
+        painter.setPen(QPen(QColor(COCOA_GOLD_COLORS["header_border"]), 1))
         for fraction in (0.35, 0.68, 1.0):
             painter.drawArc(
                 int(center.x() - radius * fraction),
@@ -80,7 +81,7 @@ class ServoRadar(QWidget):
 
         painter.setPen(
             QPen(
-                QColor("#75a98a"),
+                QColor(COCOA_GOLD_COLORS["gold_soft"]),
                 11,
                 Qt.PenStyle.SolidLine,
                 Qt.PenCapStyle.RoundCap,
@@ -95,7 +96,11 @@ class ServoRadar(QWidget):
             (self.maximum_angle - self.minimum_angle) * 16,
         )
 
-        color = "#176b43" if self.motor == 1 else "#df8b32"
+        color = (
+            COCOA_GOLD_COLORS["gold"]
+            if self.motor == 1
+            else COCOA_GOLD_COLORS["grade_c"]
+        )
         point = self._point_for_angle(center, radius * 0.82, self.servo_angle)
         painter.setPen(QPen(QColor(color), 2))
         painter.drawLine(center, point)
@@ -103,12 +108,12 @@ class ServoRadar(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(point, 5, 5)
 
-        painter.setBrush(QColor("#176b43"))
+        painter.setBrush(QColor(COCOA_GOLD_COLORS["gold"]))
         painter.setPen(QPen(QColor("white"), 2))
         for angle in (self.minimum_angle, self.maximum_angle):
             painter.drawEllipse(self._point_for_angle(center, radius, angle), 8, 8)
 
-        painter.setPen(QColor("#59656d"))
+        painter.setPen(QColor(COCOA_GOLD_COLORS["gold_text"]))
         painter.drawText(
             int(center.x() - 38),
             int(center.y() - radius - 12),
@@ -408,8 +413,18 @@ class ServoPage(QWidget):
         self.stop_sweep_buttons[motor].setEnabled(sweeping)
         self.radars[motor].set_sweeping(sweeping)
         self.start_sweep_buttons[motor].setStyleSheet(
-            "" if not sweeping else "background-color: #2e7d4f; color: white;"
+            ""
+            if not sweeping
+            else "background-color: {}; color: {};".format(
+                COCOA_GOLD_COLORS["gold"],
+                COCOA_GOLD_COLORS["dark_text"],
+            )
         )
         self.stop_sweep_buttons[motor].setStyleSheet(
-            "" if sweeping else "background-color: #b00020; color: white;"
+            ""
+            if sweeping
+            else "background-color: {}; color: {};".format(
+                COCOA_GOLD_COLORS["stop"],
+                COCOA_GOLD_COLORS["dark_text"],
+            )
         )

@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtCharts import (
     QCategoryAxis,
     QChart,
@@ -12,7 +12,7 @@ from PySide6.QtCharts import (
 from PySide6.QtWidgets import QGraphicsLineItem, QWidget
 
 from NIR.as7265x import NIRReading, WAVELENGTHS
-from .styles import TYPOGRAPHY_SCALE
+from .styles import COCOA_GOLD_COLORS, TYPOGRAPHY_SCALE
 
 
 # Equal-width slots keep all sensor channels evenly spaced on the plot.
@@ -29,7 +29,7 @@ class SpectrumResponseChart(QChartView):
     def __init__(self, parent: QWidget | None = None) -> None:
         spectrum_series = QLineSeries()
         spectrum_series.setName("AS7265X response")
-        line_pen = QPen(QColor("#2e7d4f"))
+        line_pen = QPen(QColor(COCOA_GOLD_COLORS["gold"]))
         line_pen.setWidth(3)
         spectrum_series.setPen(line_pen)
         spectrum_series.setPointsVisible(True)
@@ -37,14 +37,22 @@ class SpectrumResponseChart(QChartView):
         spectrum_chart = QChart()
         spectrum_chart.addSeries(spectrum_series)
         spectrum_chart.legend().hide()
-        spectrum_chart.setBackgroundBrush(QColor("#ffffff"))
-        spectrum_chart.setPlotAreaBackgroundBrush(QColor("#f4f6f8"))
+        spectrum_chart.setBackgroundBrush(
+            QColor(COCOA_GOLD_COLORS["card_solid"])
+        )
+        spectrum_chart.setPlotAreaBackgroundBrush(QColor("#2b1a10"))
         spectrum_chart.setPlotAreaBackgroundVisible(True)
 
         wavelength_axis = QCategoryAxis()
         wavelength_axis.setTitleText("Wavelength (nm)")
         wavelength_axis.setLabelsPosition(
             QCategoryAxis.AxisLabelsPosition.AxisLabelsPositionOnValue
+        )
+        wavelength_axis.setLabelsColor(
+            QColor(COCOA_GOLD_COLORS["text"])
+        )
+        wavelength_axis.setTitleBrush(
+            QBrush(QColor(COCOA_GOLD_COLORS["gold_text"]))
         )
         wavelength_axis.setLineVisible(False)
         for index, wavelength in enumerate(WAVELENGTHS):
@@ -66,6 +74,10 @@ class SpectrumResponseChart(QChartView):
 
         intensity_axis = QValueAxis()
         intensity_axis.setTitleText("Intensity")
+        intensity_axis.setLabelsColor(QColor(COCOA_GOLD_COLORS["text"]))
+        intensity_axis.setTitleBrush(
+            QBrush(QColor(COCOA_GOLD_COLORS["gold_text"]))
+        )
         intensity_axis.setRange(0, 250)
         intensity_axis.setTickType(QValueAxis.TickType.TicksDynamic)
         intensity_axis.setTickAnchor(0)
@@ -86,7 +98,7 @@ class SpectrumResponseChart(QChartView):
         self._horizontal_grid_lines: list[QGraphicsLineItem] = []
         for value in _HORIZONTAL_GRID_VALUES:
             grid_line = QGraphicsLineItem(spectrum_chart)
-            grid_line.setPen(QPen(QColor("#e2e2e2")))
+            grid_line.setPen(QPen(QColor(COCOA_GOLD_COLORS["header_border"])))
             grid_line.setZValue(2.5)
             grid_line.setData(0, "spectral_horizontal_grid_line")
             grid_line.setData(1, value)

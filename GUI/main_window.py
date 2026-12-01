@@ -30,6 +30,7 @@ try:
     from .results import ResultsPage
     from .touch_scrolling import enable_touch_scrolling
     from .touch_keyboard import install_touch_keyboard
+    from .styles import apply_cocoa_gold_colors, COCOA_GOLD_COLORS
 except ImportError:
     from admin_login import AdminLoginDialog
     from admin_panel import AdminControlPanel
@@ -43,6 +44,7 @@ except ImportError:
     from results import ResultsPage
     from touch_scrolling import enable_touch_scrolling
     from touch_keyboard import install_touch_keyboard
+    from styles import apply_cocoa_gold_colors, COCOA_GOLD_COLORS
 
 
 class MainWindow(QMainWindow):
@@ -107,52 +109,52 @@ class MainWindow(QMainWindow):
         dialog.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         dialog.setFixedWidth(420)
         dialog.setStyleSheet(
-            """
+            apply_cocoa_gold_colors("""
             QDialog#pricing_inputs_required_dialog {
                 background-color: transparent;
                 border: none;
                 font-family: "Segoe UI";
             }
             QFrame#pricing_inputs_required_card {
-                background-color: #ffffff;
-                border: 1px solid #9ca3af;
+                background-color: $card;
+                border: 1px solid $header_border;
                 border-radius: 14px;
             }
             QLabel#pricing_inputs_required_icon {
-                background-color: #e8f5e9;
-                border: 1px solid #cfe5d5;
+                background-color: $header;
+                border: 1px solid $header_border;
                 border-radius: 20px;
-                color: #2e7d4f;
+                color: $gold;
                 font-size: 22px;
                 font-weight: 700;
             }
             QLabel#pricing_inputs_required_message {
                 background: transparent;
-                color: #000000;
+                color: $text;
                 font-size: 16px;
                 font-weight: 700;
             }
             QPushButton#pricing_inputs_ok_button {
                 min-width: 88px;
                 min-height: 38px;
-                background-color: #2e7d4f;
-                border: 1px solid #2e7d4f;
+                background-color: $gold;
+                border: 1px solid $gold;
                 border-radius: 7px;
-                color: #ffffff;
+                color: $dark_text;
                 font-size: 13px;
                 font-weight: 700;
                 padding: 0 16px;
                 text-align: center;
             }
             QPushButton#pricing_inputs_ok_button:hover {
-                background-color: #24643e;
-                border-color: #24643e;
+                background-color: $gold_light;
+                border-color: $gold;
             }
             QPushButton#pricing_inputs_ok_button:pressed {
-                background-color: #1f5c38;
-                border-color: #1f5c38;
+                background-color: $gold;
+                border-color: $gold;
             }
-            """
+            """)
         )
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -271,8 +273,8 @@ class MainWindow(QMainWindow):
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
         self.status_text.setWordWrap(True)
-        self.status_text.setStyleSheet("""
-            color: #c0392b;
+        self.status_text.setStyleSheet(f"""
+            color: {COCOA_GOLD_COLORS["warning"]};
             font-size: 20px;
             font-weight: bold;
             padding: 5px;
@@ -530,7 +532,11 @@ class MainWindow(QMainWindow):
         connected = bool(state)
         status_text = 'SYSTEM CONNECTED' if connected else 'SYSTEM NOT CONNECTED'
         self.status_text.setText(status_text)
-        color = '#2e7d4f' if connected else '#c0392b'
+        color = (
+            COCOA_GOLD_COLORS["gold"]
+            if connected
+            else COCOA_GOLD_COLORS["warning"]
+        )
         self.status_text.setStyleSheet(f"""
             color: {color};
             font-size: 20px;

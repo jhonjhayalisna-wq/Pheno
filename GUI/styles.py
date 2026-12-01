@@ -3,6 +3,43 @@
 import re
 
 
+COCOA_GOLD_COLORS = {
+    "sidebar_start": "#1a0d08",
+    "sidebar_middle": "#3a2016",
+    "content_start": "#22130d",
+    "content_middle": "#3b2217",
+    "content_end": "#2b1a10",
+    "card": "rgba(70, 42, 30, 0.62)",
+    "card_solid": "#46291e",
+    "header_border": "rgba(224, 165, 38, 0.35)",
+    "gold": "#e0a526",
+    "gold_light": "#f7c948",
+    "gold_soft": "#f7d37a",
+    "gold_text": "#ecc98a",
+    "text": "#fdf3e0",
+    "sidebar_text": "#fbe9c4",
+    "dark_text": "#2a1508",
+    "input": "#2b1a10",
+    "header": "#3a2318",
+    "donut_hole": "#3a2318",
+    "warning": "#ff6b5b",
+    "stop": "#ff8a6b",
+    "grade_c": "#f97316",
+    "chart_track": "rgba(255, 235, 200, 0.12)",
+}
+
+
+def apply_cocoa_gold_colors(stylesheet: str) -> str:
+    for color_name in sorted(
+        COCOA_GOLD_COLORS,
+        key=len,
+        reverse=True,
+    ):
+        color_value = COCOA_GOLD_COLORS[color_name]
+        stylesheet = stylesheet.replace("$" + color_name, color_value)
+    return stylesheet
+
+
 TYPOGRAPHY_SCALE = {
     "caption": 12,
     "body": 14,
@@ -2047,3 +2084,1128 @@ _app_style += """
 """
 
 APP_STYLE = _app_style
+
+APP_STYLE += """
+QMainWindow,
+QMainWindow#admin_control_panel,
+#central_widget,
+#right_side,
+#pages,
+#dashboard_scroll,
+#dashboard,
+#settings_scroll,
+#settings_page,
+#camera_scroll,
+#nir_scroll,
+#servo_scroll,
+#results_scroll,
+#camera_page,
+#nir_analysis_page,
+#servo_page,
+#results_page,
+#pricing_settings_page,
+#pricing_scroll,
+#weight_settings_scroll,
+#bean_data_sheet_scroll,
+#bean_data_sheet_page,
+#batch_history_scroll,
+#batch_history_page,
+#admin_panel_central,
+#admin_panel_content,
+#admin_pages,
+#admin_page_scroll,
+#admin_system_overview_page,
+#admin_process_monitor_page,
+#admin_account_creation_page,
+#admin_history_page {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 $content_start, stop:0.38 $content_middle,
+        stop:0.72 $content_end, stop:1 $content_start);
+    color: $text;
+}
+
+#admin_pages QLabel,
+#admin_system_overview_page QLabel,
+#admin_process_monitor_page QLabel,
+#admin_account_creation_page QLabel {
+    color: $text;
+}
+
+#admin_system_overview_page QLabel#dashboard_status_name {
+    color: $gold_text;
+}
+
+#admin_system_overview_page
+QLabel#dashboard_status_value[connection_state="connected"] {
+    background-color: $gold;
+    color: $dark_text;
+}
+
+#admin_system_overview_page
+QLabel#dashboard_status_value[connection_state="disconnected"] {
+    color: $warning;
+}
+
+#pricing_scroll QWidget#qt_scrollarea_viewport,
+#pricing_scroll > QWidget,
+#settings_scroll QWidget#qt_scrollarea_viewport,
+#camera_scroll QWidget#qt_scrollarea_viewport,
+#nir_scroll QWidget#qt_scrollarea_viewport,
+#servo_scroll QWidget#qt_scrollarea_viewport,
+#results_scroll QWidget#qt_scrollarea_viewport,
+#weight_settings_scroll QWidget#qt_scrollarea_viewport,
+#weight_settings_scroll > QWidget,
+#bean_data_sheet_scroll QWidget#qt_scrollarea_viewport,
+#bean_data_sheet_scroll > QWidget,
+#batch_history_scroll QWidget#qt_scrollarea_viewport,
+#batch_history_scroll > QWidget,
+#admin_page_scroll QWidget#qt_scrollarea_viewport {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 $content_start, stop:0.38 $content_middle,
+        stop:0.72 $content_end, stop:1 $content_start);
+}
+
+#sidebar {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 $sidebar_start, stop:0.5 $sidebar_middle,
+        stop:1 $sidebar_start);
+}
+
+#header,
+#admin_header {
+    background-color: $card;
+    border-bottom: 1px solid $header_border;
+}
+
+#logo_subtitle,
+#menu_button {
+    color: $sidebar_text;
+}
+
+#menu_button:hover,
+#admin_sidebar #admin_navigation_button:hover {
+    background-color: $header;
+}
+
+#menu_button:checked,
+#admin_sidebar #admin_navigation_button:checked {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #a8741a, stop:1 #d4a017);
+    color: $text;
+}
+
+#central_widget #right_side QLabel,
+#central_widget #right_side QCheckBox,
+#central_widget #right_side QRadioButton,
+#central_widget #right_side QTableWidget,
+#central_widget #right_side QTableView,
+#central_widget #right_side QPlainTextEdit,
+#central_widget #right_side QTextEdit {
+    color: $text;
+}
+
+#page_title,
+#bean_sheet_title,
+#pricing_panel_heading,
+#dashboard_breakdown_title,
+#section_title,
+#dashboard_subtitle,
+#settings_description,
+#bean_sheet_description,
+#pricing_note {
+    color: $text;
+}
+
+#current_batch_live_label,
+#all_batches_totals_label,
+#card_title,
+#card_unit,
+#bean_sheet_summary_title,
+#bean_sheet_current_label,
+#pricing_form_label,
+#pricing_control_label,
+#camera_control_hint,
+#camera_controls_status {
+    color: $gold_text;
+}
+
+#card_value,
+#dashboard_breakdown_legend,
+#dashboard_defect_name,
+#dashboard_defect_count,
+#dashboard_status_name {
+    color: $text;
+}
+
+.card,
+QFrame#dashboard_metric_card,
+QFrame#dashboard_camera_panel,
+QFrame#dashboard_status_panel,
+QFrame#dashboard_breakdown_panel,
+QFrame#settings_panel,
+#settings_panel,
+QFrame#servo_motor_panel,
+#bean_sheet_summary_card,
+#bean_sheet_table_panel,
+#bean_sheet_score_panel,
+#pricing_panel,
+#pricing_price_input_container,
+#pricing_result_row,
+#camera_controls_panel,
+#camera_control_group,
+#admin_account_card,
+QFrame#bean_sheet_quality_filter_panel {
+    background-color: $card;
+    border-color: $header_border;
+}
+
+QFrame#dashboard_metric_card {
+    border-top-color: $gold;
+}
+
+#pricing_total_card,
+#pricing_save_inputs_button,
+#pricing_calibration_continue_button,
+#start_button,
+#settings_save_button,
+#camera_restore_button,
+#camera_full_view_close_button,
+#weight_send_serial,
+#weight_clear_monitor {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#start_button:hover,
+#pricing_save_inputs_button:hover,
+#pricing_calibration_continue_button:hover,
+#settings_save_button:hover {
+    background-color: $gold_light;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#stop_button,
+#settings_reset_button {
+    background-color: $card;
+    border-color: $stop;
+    color: $stop;
+}
+
+#admin_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+#dashboard_totals_period_button {
+    background-color: rgba(255, 235, 200, 0.09);
+    border-color: $header_border;
+    color: $text;
+}
+
+#dashboard_totals_period_button:checked {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QProgressBar#dashboard_defect_bar {
+    background-color: $chart_track;
+}
+
+QProgressBar#dashboard_defect_bar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold_soft, stop:1 $gold);
+}
+
+#system_status {
+    color: $warning;
+}
+
+QTableWidget,
+QTableView,
+#bean_data_table,
+#batch_history_table,
+#nir_table,
+#results_table,
+#dashboard_results_table {
+    background-color: $card;
+    alternate-background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    gridline-color: $header_border;
+    selection-background-color: $header;
+    selection-color: $text;
+}
+
+QHeaderView::section,
+QTableWidget QHeaderView::section,
+QTableWidget#bean_data_table QHeaderView::section,
+QTableWidget#batch_history_table QHeaderView::section,
+QTableWidget#nir_table QHeaderView::section,
+QTableWidget#results_table QHeaderView::section,
+QTableWidget#dashboard_results_table QHeaderView::section,
+#bean_sheet_grouped_table_header,
+#bean_sheet_group_header,
+#bean_sheet_column_header {
+    background-color: $header;
+    border-color: $header_border;
+    color: $gold_text;
+}
+
+QLineEdit,
+QComboBox,
+QSpinBox,
+QDoubleSpinBox,
+QTextEdit,
+QPlainTextEdit {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    selection-background-color: $gold;
+    selection-color: $dark_text;
+}
+
+#pricing_settings_page QLineEdit,
+#pricing_settings_page QDoubleSpinBox,
+#weight_settings_scroll QLineEdit,
+#weight_settings_scroll QComboBox,
+#weight_settings_scroll QSpinBox,
+#weight_settings_scroll QDoubleSpinBox,
+#settings_page QLineEdit,
+#settings_page QComboBox,
+#settings_page QSpinBox,
+#settings_page QDoubleSpinBox,
+QPlainTextEdit#weight_load_cell_response,
+QLineEdit#weight_serial_command_input {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    selection-background-color: $gold;
+    selection-color: $dark_text;
+}
+
+QLineEdit:focus,
+QComboBox:focus,
+QSpinBox:focus,
+QDoubleSpinBox:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus {
+    border-color: $gold;
+}
+
+#pricing_settings_page QLineEdit:focus,
+#pricing_settings_page QDoubleSpinBox:focus,
+#weight_settings_scroll QLineEdit:focus,
+#weight_settings_scroll QComboBox:focus,
+#weight_settings_scroll QSpinBox:focus,
+#weight_settings_scroll QDoubleSpinBox:focus,
+#settings_page QLineEdit:focus,
+#settings_page QComboBox:focus,
+#settings_page QSpinBox:focus,
+#settings_page QDoubleSpinBox:focus,
+QLineEdit#weight_serial_command_input:focus {
+    border-color: $gold;
+}
+
+QPushButton#bean_sheet_tab,
+QToolButton#bean_sheet_apply_filter_button,
+QPushButton#bean_sheet_reset_filter_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+QPushButton#bean_sheet_tab:checked,
+QFrame#bean_sheet_filter_group_header {
+    background-color: $header;
+    border-color: $gold;
+    color: $gold_text;
+}
+
+#pricing_grade_badge,
+#pricing_calibration_prompt,
+#bean_sheet_current_value,
+#bean_sheet_filter_group_header {
+    background-color: $header;
+    border-color: $header_border;
+    color: $gold_text;
+}
+
+#pricing_total_label,
+#pricing_total_result,
+#camera_full_view_frame {
+    color: $text;
+}
+
+QLabel#main_camera_frame {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+QPushButton#camera_unavailable_ok_button {
+    background-color: $gold;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QMessageBox#camera_unavailable_dialog
+QPushButton#camera_unavailable_ok_button {
+    background-color: $gold;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QDialog,
+QMessageBox {
+    background-color: $header;
+    color: $text;
+}
+
+QDialog#admin_login_dialog,
+QDialog#admin_password_reset_dialog,
+QMessageBox#admin_delete_confirmation_dialog,
+QMessageBox#camera_unavailable_dialog {
+    background-color: $header;
+    color: $text;
+}
+
+QDialog QLabel,
+QMessageBox QLabel {
+    color: $text;
+}
+
+QDialog#admin_login_dialog QLabel,
+QDialog#admin_password_reset_dialog QLabel,
+QMessageBox#admin_delete_confirmation_dialog QLabel,
+QMessageBox#camera_unavailable_dialog QLabel {
+    background-color: transparent;
+    color: $text;
+}
+
+QDialog#admin_login_dialog QLineEdit,
+QDialog#admin_password_reset_dialog QLineEdit {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+}
+
+QDialog#admin_login_dialog QLineEdit:focus,
+QDialog#admin_password_reset_dialog QLineEdit:focus {
+    border-color: $gold;
+}
+
+QDialog#admin_login_dialog QPushButton,
+QDialog#admin_password_reset_dialog QPushButton,
+QMessageBox#admin_delete_confirmation_dialog QPushButton,
+QMessageBox#camera_unavailable_dialog QPushButton {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+QPushButton#admin_login_submit_button,
+QPushButton#admin_password_reset_save_button,
+QPushButton#create_admin_button {
+    background-color: $gold;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#admin_sidebar {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 $sidebar_start, stop:0.5 $sidebar_middle,
+        stop:1 $sidebar_start);
+}
+
+#admin_sidebar #admin_navigation_button {
+    color: $sidebar_text;
+}
+
+QPushButton#dashboard_totals_period_button {
+    background-color: rgba(255, 235, 200, 0.09);
+    border-color: $header_border;
+    color: $text;
+}
+
+QPushButton#dashboard_totals_period_button:checked {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#central_widget #right_side #bean_data_sheet_page
+QPushButton#bean_sheet_tab {
+    background-color: rgba(255, 235, 200, 0.09);
+    border-color: $header_border;
+    color: $text;
+}
+
+#central_widget #right_side #bean_data_sheet_page
+QPushButton#bean_sheet_tab:checked {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#central_widget #right_side #batch_history_page,
+#central_widget #right_side #batch_history_scroll,
+#central_widget #right_side #batch_history_scroll
+QWidget#qt_scrollarea_viewport {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 $content_start, stop:0.38 $content_middle,
+        stop:0.72 $content_end, stop:1 $content_start);
+}
+
+#central_widget #right_side #batch_history_page
+QTableWidget#batch_history_table {
+    background-color: $card;
+    alternate-background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    gridline-color: $header_border;
+    selection-background-color: $header;
+    selection-color: $text;
+}
+
+#central_widget #right_side #batch_history_page
+QTableWidget#batch_history_table QHeaderView::section {
+    background-color: $header;
+    border-color: $header_border;
+    color: $gold_text;
+}
+
+QSlider#pricing_effect_slider::groove:horizontal {
+    background-color: $chart_track;
+    border-color: $header_border;
+}
+
+QSlider#pricing_effect_slider::sub-page:horizontal {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold_soft, stop:1 $gold);
+}
+
+QSlider#pricing_effect_slider::add-page:horizontal {
+    background-color: $chart_track;
+}
+
+QSlider#pricing_effect_slider::handle:horizontal {
+    background-color: $gold;
+    border-color: $gold_text;
+}
+
+QPushButton#weight_send_serial,
+QPushButton#weight_clear_monitor {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QPushButton#weight_send_serial:hover,
+QPushButton#weight_clear_monitor:hover {
+    background-color: $gold_light;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QDialog QPushButton,
+QMessageBox QPushButton {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+QMainWindow#admin_control_panel,
+#admin_panel_central,
+#admin_panel_content,
+#admin_pages,
+#admin_page_scroll,
+#admin_page_scroll QWidget#qt_scrollarea_viewport,
+#admin_system_overview_page,
+#admin_process_monitor_page,
+#admin_account_creation_page,
+#admin_history_page {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 $content_start, stop:0.38 $content_middle,
+        stop:0.72 $content_end, stop:1 $content_start);
+    color: $text;
+}
+
+#admin_sidebar QPushButton#admin_navigation_button {
+    background-color: transparent;
+    color: $sidebar_text;
+}
+
+#admin_sidebar QPushButton#admin_navigation_button:hover {
+    background-color: $header;
+}
+
+#admin_sidebar QPushButton#admin_navigation_button:checked {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #a8741a, stop:1 #d4a017);
+    color: $text;
+}
+
+#admin_sidebar QPushButton#admin_logout_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $sidebar_text;
+}
+
+#admin_sidebar QPushButton#admin_logout_button:hover {
+    background-color: $header;
+}
+
+#admin_sidebar QLabel#logo_title,
+#admin_header QLabel#page_title {
+    color: $text;
+}
+
+QLabel#admin_log_output,
+QPlainTextEdit#admin_log_output {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    selection-background-color: $gold;
+    selection-color: $dark_text;
+}
+
+QLabel#dashboard_status_value[connection_state="connected"] {
+    background-color: $gold;
+    color: $dark_text;
+}
+
+QLabel#dashboard_status_value[connection_state="disconnected"] {
+    background-color: $gold;
+    color: $warning;
+}
+
+QLineEdit#new_admin_username,
+QLineEdit#new_admin_password {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    selection-background-color: $gold;
+    selection-color: $dark_text;
+}
+
+QLineEdit#new_admin_username:focus,
+QLineEdit#new_admin_password:focus {
+    border-color: $gold;
+}
+
+QLabel#admin_accounts_heading,
+QLabel#admin_account_status {
+    color: $gold_text;
+}
+
+#admin_account_creation_page QLabel#admin_accounts_empty {
+    color: $gold_text;
+}
+
+QFrame#admin_account_card {
+    background-color: $card;
+    border-color: $header_border;
+}
+
+QFrame#admin_account_card QLabel#admin_account_username {
+    color: $text;
+}
+
+QFrame#admin_account_card QLabel#admin_account_role {
+    color: $gold_text;
+}
+
+QToolButton#admin_account_toggle_button,
+QToolButton#admin_account_reset_password_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+QToolButton#admin_account_toggle_button:hover,
+QToolButton#admin_account_reset_password_button:hover {
+    background-color: $header;
+    border-color: $gold;
+}
+
+QToolButton#admin_account_delete_button {
+    background-color: $card;
+    border-color: $stop;
+    color: $stop;
+}
+
+QPushButton#admin_login_submit_button,
+QPushButton#admin_logout_button,
+QDialog#admin_login_dialog QPushButton#admin_login_submit_button,
+QDialog#admin_password_reset_dialog
+QPushButton#admin_password_reset_save_button {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QDialog#admin_login_dialog QPushButton#admin_login_cancel_button,
+QDialog#admin_password_reset_dialog
+QPushButton#admin_password_reset_cancel_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+QDialog#admin_login_dialog,
+QDialog#admin_password_reset_dialog,
+QMessageBox#admin_delete_confirmation_dialog {
+    background-color: $header;
+    color: $text;
+}
+
+QDialog#admin_login_dialog #admin_login_title {
+    color: $text;
+}
+
+QDialog#admin_login_dialog #admin_login_description {
+    color: $gold_text;
+}
+
+QDialog#admin_login_dialog QLabel {
+    color: $text;
+}
+
+QDialog#admin_login_dialog #admin_login_error,
+QDialog#admin_password_reset_dialog #reset_admin_password_error {
+    color: $warning;
+}
+
+QCheckBox#admin_show_password_checkbox,
+QDialog#admin_password_reset_dialog
+QCheckBox#reset_admin_show_password_checkbox,
+#admin_account_creation_page
+QCheckBox#create_admin_show_password_checkbox {
+    background-color: transparent;
+    color: $text;
+}
+
+QDialog#admin_login_dialog QLineEdit,
+QDialog#admin_password_reset_dialog QLineEdit {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    selection-background-color: $gold;
+    selection-color: $dark_text;
+}
+
+QDialog#admin_login_dialog QLineEdit:focus,
+QDialog#admin_password_reset_dialog QLineEdit:focus {
+    background-color: $input;
+    border-color: $gold;
+}
+
+QDialog#admin_login_dialog QPushButton#admin_login_submit_button:hover,
+QDialog#admin_password_reset_dialog
+QPushButton#admin_password_reset_save_button:hover {
+    background-color: $gold_light;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QDialog#admin_login_dialog QPushButton#admin_login_cancel_button:hover,
+QDialog#admin_password_reset_dialog
+QPushButton#admin_password_reset_cancel_button:hover {
+    background-color: $header;
+    border-color: $gold;
+    color: $text;
+}
+
+QDialog#admin_password_reset_dialog
+QPushButton#admin_password_reset_save_button:pressed {
+    background-color: $gold;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QMessageBox#admin_delete_confirmation_dialog
+QPushButton#admin_delete_confirm_button {
+    background-color: $stop;
+    border-color: $stop;
+    color: $dark_text;
+}
+
+QMessageBox#admin_delete_confirmation_dialog
+QPushButton#admin_delete_cancel_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+#admin_history_page QLabel#history_summary_name,
+#admin_history_page QLabel#history_empty_message {
+    color: $gold_text;
+}
+
+#admin_history_page QLabel#history_summary_value {
+    color: $text;
+}
+
+#admin_history_page QLabel#history_summary_caption {
+    color: $gold;
+}
+
+#admin_history_page QFrame#history_summary_card,
+#admin_history_page QPushButton#history_batch_entry {
+    background-color: $card;
+    border-color: $gold;
+    color: $text;
+}
+
+#admin_history_page QPushButton#history_batch_entry:hover {
+    background-color: $header;
+    border-color: $gold_light;
+}
+
+#admin_history_page QPushButton#history_back_button {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+QFrame#nir_reading_card,
+QFrame#nir_spectrum_bean_id_box,
+QFrame#bean_sheet_camera_panel {
+    background-color: $card;
+    border-color: $header_border;
+}
+
+QLabel#nir_reading_label,
+QLabel#bean_sheet_nir_result_label {
+    color: $gold_text;
+}
+
+QLabel#nir_reading_value,
+QLabel#nir_spectrum_bean_id {
+    color: $text;
+}
+
+#central_widget #right_side #bean_data_sheet_page
+QLabel#bean_sheet_summary_value,
+#central_widget #right_side #bean_data_sheet_page
+QLabel#bean_sheet_score_value,
+#central_widget #right_side #bean_data_sheet_page
+QLabel#bean_sheet_count_value,
+#central_widget #right_side #bean_data_sheet_page
+QLabel#bean_sheet_price_value {
+    color: $text;
+}
+
+#central_widget #right_side #nir_scroll,
+#central_widget #right_side #nir_scroll QWidget#qt_scrollarea_viewport,
+#central_widget #right_side #nir_analysis_page {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 $content_start, stop:0.38 $content_middle,
+        stop:0.72 $content_end, stop:1 $content_start);
+}
+
+#central_widget #right_side #settings_panel {
+    background-color: $card;
+    border-color: $header_border;
+}
+
+QLabel#nir_reading_label,
+QLabel#bean_sheet_nir_result_label {
+    color: $gold_text;
+}
+
+QSlider#pricing_effect_slider::groove:horizontal,
+#camera_controls_panel QSlider::groove:horizontal {
+    background-color: $chart_track;
+    border-color: $header_border;
+}
+
+QSlider#pricing_effect_slider::sub-page:horizontal,
+#camera_controls_panel QSlider::sub-page:horizontal {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold_soft, stop:1 $gold);
+}
+
+QSlider#pricing_effect_slider::add-page:horizontal,
+#camera_controls_panel QSlider::add-page:horizontal {
+    background-color: $chart_track;
+}
+
+QSlider#pricing_effect_slider::handle:horizontal,
+#camera_controls_panel QSlider::handle:horizontal {
+    background-color: $gold;
+    border-color: $gold_text;
+}
+
+#camera_controls_panel QPushButton:checked {
+    background-color: $gold;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#camera_controls_panel QPushButton:disabled {
+    background-color: $input;
+    color: $gold_text;
+}
+
+#stop_button,
+#stop_button:hover,
+#stop_button:pressed,
+#stop_button:disabled {
+    background: qlineargradient(x1:0, y1:1, x2:1, y2:0,
+        stop:0 #f5e6c8, stop:1 #d8b88a);
+    border-color: #f5e6c8;
+    color: #3a2016;
+}
+
+#camera_controls_panel QLabel[camera_control_value="true"] {
+    background-color: $header;
+    border-color: $header_border;
+    color: $gold_text;
+}
+
+#camera_full_view_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+#camera_full_view_button:hover {
+    background-color: $header;
+    border-color: $gold;
+}
+
+QLabel#main_camera_frame {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+#admin_system_overview_page
+QLabel#dashboard_status_value[connection_state="disconnected"] {
+    background-color: $dark_text;
+    color: $stop;
+}
+
+#camera_controls_panel QComboBox,
+QComboBox#camera_resolution_selector,
+QComboBox#camera_fps_selector,
+QComboBox#camera_antiflicker_selector {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+}
+
+#camera_controls_panel QComboBox:disabled {
+    background-color: $input;
+    color: $gold_text;
+}
+
+#camera_controls_panel QComboBox QAbstractItemView {
+    background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    selection-background-color: $gold;
+    selection-color: $dark_text;
+}
+
+#settings_page #camera_usage_button {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#settings_page #camera_usage_button[camera_usage_enabled="false"] {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+#settings_page #camera_usage_button:hover,
+#settings_page #camera_usage_button:pressed {
+    background-color: $gold_light;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#settings_page #settings_reset_button {
+    background-color: $card;
+    border-color: $stop;
+    color: $stop;
+}
+
+#settings_page #settings_reset_button:hover,
+#settings_page #settings_reset_button:pressed {
+    background-color: $header;
+    border-color: $stop;
+    color: $stop;
+}
+
+#settings_page #ai_model_browse_button {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+#settings_page #ai_model_browse_button:hover,
+#settings_page #ai_model_browse_button:pressed {
+    background-color: $header;
+    border-color: $gold;
+    color: $text;
+}
+
+#central_widget #right_side #nir_analysis_page
+QTableWidget#nir_table,
+#central_widget #right_side #nir_analysis_page
+QTableWidget#nir_table QWidget#qt_scrollarea_viewport,
+#central_widget #right_side #bean_data_sheet_page
+QTableWidget#bean_data_table,
+#central_widget #right_side #bean_data_sheet_page
+QTableWidget#bean_data_table QWidget#qt_scrollarea_viewport {
+    background-color: $card;
+    alternate-background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    gridline-color: $header_border;
+    selection-background-color: $header;
+    selection-color: $text;
+}
+
+#central_widget #right_side #bean_data_sheet_page
+QLabel#bean_sheet_group_header,
+#central_widget #right_side #bean_data_sheet_page
+QLabel#bean_sheet_column_header {
+    color: $gold_text;
+}
+
+#admin_button:hover,
+#admin_button:pressed {
+    background-color: $header;
+    border-color: $gold;
+    color: $text;
+}
+
+#camera_controls_panel QPushButton#camera_restore_button,
+#camera_controls_panel QPushButton#camera_restore_button:hover,
+#camera_controls_panel QPushButton#camera_restore_button:pressed,
+#camera_controls_panel QPushButton#camera_restore_button:disabled {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#camera_controls_panel QPushButton#camera_focus_manual,
+#camera_controls_panel QPushButton#camera_focus_auto,
+#camera_controls_panel QPushButton#camera_exposure_manual,
+#camera_controls_panel QPushButton#camera_exposure_auto,
+#camera_controls_panel QPushButton#camera_white_balance_manual,
+#camera_controls_panel QPushButton#camera_white_balance_auto {
+    background-color: $card;
+    border-color: $header_border;
+    color: $text;
+}
+
+#camera_controls_panel QPushButton#camera_focus_manual:checked,
+#camera_controls_panel QPushButton#camera_focus_auto:checked,
+#camera_controls_panel QPushButton#camera_exposure_manual:checked,
+#camera_controls_panel QPushButton#camera_exposure_auto:checked,
+#camera_controls_panel QPushButton#camera_white_balance_manual:checked,
+#camera_controls_panel QPushButton#camera_white_balance_auto:checked,
+#camera_controls_panel QPushButton#camera_focus_manual:checked:hover,
+#camera_controls_panel QPushButton#camera_focus_auto:checked:hover,
+#camera_controls_panel QPushButton#camera_exposure_manual:checked:hover,
+#camera_controls_panel QPushButton#camera_exposure_auto:checked:hover,
+#camera_controls_panel QPushButton#camera_white_balance_manual:checked:hover,
+#camera_controls_panel QPushButton#camera_white_balance_auto:checked:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#camera_controls_panel QPushButton#camera_focus_manual:hover,
+#camera_controls_panel QPushButton#camera_focus_auto:hover,
+#camera_controls_panel QPushButton#camera_exposure_manual:hover,
+#camera_controls_panel QPushButton#camera_exposure_auto:hover,
+#camera_controls_panel QPushButton#camera_white_balance_manual:hover,
+#camera_controls_panel QPushButton#camera_white_balance_auto:hover {
+    background-color: $header;
+    border-color: $gold;
+    color: $text;
+}
+
+QTableWidget#nir_table,
+QTableWidget#nir_table QWidget#qt_scrollarea_viewport {
+    background-color: $card;
+    alternate-background-color: $input;
+    border-color: $header_border;
+    color: $text;
+    gridline-color: $header_border;
+    selection-background-color: $header;
+    selection-color: $text;
+}
+
+QTableWidget#nir_table QHeaderView::section,
+QTableWidget#nir_table QTableCornerButton::section {
+    background-color: $header;
+    border-color: $header_border;
+    color: $gold_text;
+}
+
+#admin_system_overview_page
+QLabel#dashboard_status_value[connection_state="disconnected"] {
+    background-color: #2a1508;
+    color: #ff8a6b;
+    outline: 1px inset rgba(255, 107, 91, 0.6);
+}
+
+#pricing_settings_page QLineEdit#pricing_base_price_input,
+#pricing_settings_page QLineEdit#pricing_base_price_input:hover,
+#pricing_settings_page QLineEdit#pricing_base_price_input:focus {
+    background-color: $input;
+}
+
+#pricing_settings_page #pricing_price_input_container {
+    background-color: $input;
+}
+
+#start_capture_button,
+#start_capture_button:pressed,
+#start_capture_button:disabled {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 $gold, stop:1 $gold_light);
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#start_capture_button:hover {
+    background-color: $gold_light;
+    border-color: $gold;
+    color: $dark_text;
+}
+
+#stop_capture_button,
+#stop_capture_button:hover,
+#stop_capture_button:pressed,
+#stop_capture_button:disabled {
+    background: qlineargradient(x1:0, y1:1, x2:1, y2:0,
+        stop:0 #f5e6c8, stop:1 #d8b88a);
+    border-color: #f5e6c8;
+    color: #3a2016;
+}
+"""
+
+APP_STYLE = apply_cocoa_gold_colors(APP_STYLE)

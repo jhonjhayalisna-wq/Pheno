@@ -37,6 +37,7 @@ from .nir_analysis import NIRAnalysisPage
 from .settings import SettingsPage
 from .show_password_checkbox import ShowPasswordCheckBox
 from .touch_scrolling import enable_touch_scrolling
+from .styles import COCOA_GOLD_COLORS
 
 
 class AdminPasswordResetDialog(QDialog):
@@ -67,7 +68,9 @@ class AdminPasswordResetDialog(QDialog):
 
         self.error_label = QLabel()
         self.error_label.setObjectName("reset_admin_password_error")
-        self.error_label.setStyleSheet("color: #c0392b;")
+        self.error_label.setStyleSheet(
+            f"color: {COCOA_GOLD_COLORS['warning']};"
+        )
         layout.addWidget(self.error_label)
 
         self.buttons = QDialogButtonBox(
@@ -653,7 +656,10 @@ class AdminControlPanel(QMainWindow):
             scroll.setAutoFillBackground(True)
             scroll.viewport().setAutoFillBackground(True)
             palette = scroll.palette()
-            palette.setColor(QPalette.ColorRole.Window, QColor("#f4f6f8"))
+            palette.setColor(
+                QPalette.ColorRole.Window,
+                QColor(COCOA_GOLD_COLORS["content_start"]),
+            )
             scroll.setPalette(palette)
             scroll.viewport().setPalette(palette)
             scroll.setWidget(pages[index])

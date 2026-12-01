@@ -1,6 +1,7 @@
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QCheckBox
+from .styles import COCOA_GOLD_COLORS
 
 
 class ShowPasswordCheckBox(QCheckBox):
@@ -11,8 +12,8 @@ class ShowPasswordCheckBox(QCheckBox):
         indicator_size = 20
         indicator_y = (self.height() - indicator_size) // 2
         indicator = QRectF(1, indicator_y, indicator_size, indicator_size)
-        painter.setPen(QPen(QColor("#000000"), 1.5))
-        painter.setBrush(QColor("#ffffff"))
+        painter.setPen(QPen(QColor(COCOA_GOLD_COLORS["gold"]), 1.5))
+        painter.setBrush(QColor(COCOA_GOLD_COLORS["input"]))
         painter.drawRoundedRect(indicator, 2, 2)
 
         if self.isChecked():
@@ -22,7 +23,7 @@ class ShowPasswordCheckBox(QCheckBox):
             check.lineTo(indicator.left() + 15.5, indicator.top() + 6)
             painter.setPen(
                 QPen(
-                    QColor("#173f2a"),
+                    QColor(COCOA_GOLD_COLORS["text"]),
                     2.5,
                     Qt.PenStyle.SolidLine,
                     Qt.PenCapStyle.RoundCap,

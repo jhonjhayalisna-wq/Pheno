@@ -13,7 +13,14 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QDoubleValidator, QPainter, QPen, QPixmap, QShowEvent
+from PySide6.QtGui import (
+    QColor,
+    QDoubleValidator,
+    QPainter,
+    QPen,
+    QPixmap,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QBoxLayout,
     QDoubleSpinBox,
@@ -33,6 +40,7 @@ from .quality import (
     moisture_grade_from_percentage,
     pns_grade_from_weighted_count,
 )
+from .styles import apply_cocoa_gold_colors, COCOA_GOLD_COLORS
 
 
 class PriceCalculationResult(TypedDict):
@@ -308,15 +316,15 @@ class PricingSettingsPage(QWidget):
         controls_layout.addWidget(self.save_inputs_button)
 
         self.setStyleSheet(
-            """
+            apply_cocoa_gold_colors("""
             QPushButton#pricing_save_inputs_button[saved="true"] {
-                background-color: #E3F3EA;
-                border: 1.5px solid #2E7D50;
+                background-color: $header;
+                border: 1.5px solid $gold;
                 border-radius: 7px;
-                color: #1F6B42;
+                color: $gold_text;
                 font-weight: 700;
             }
-            """
+            """)
         )
 
         panels.addWidget(controls_panel, 1)
@@ -832,18 +840,18 @@ class PricingSettingsPage(QWidget):
         toast.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         toast.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         toast.setStyleSheet(
-            """
+            apply_cocoa_gold_colors("""
             QWidget#pricing_inputs_saved_toast {
-                background-color: #2E7D50;
+                background-color: $gold;
                 border-radius: 10px;
             }
             QLabel#pricing_inputs_saved_toast_message {
                 background: transparent;
-                color: #FFFFFF;
+                color: $dark_text;
                 font-size: 16px;
                 font-weight: 700;
             }
-            """
+            """)
         )
 
         toast_layout = QHBoxLayout(toast)
@@ -854,7 +862,7 @@ class PricingSettingsPage(QWidget):
         check_icon.fill(Qt.GlobalColor.transparent)
         painter = QPainter(check_icon)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pen = QPen(Qt.GlobalColor.white, 2.5)
+        pen = QPen(QColor(COCOA_GOLD_COLORS["dark_text"]), 2.5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)

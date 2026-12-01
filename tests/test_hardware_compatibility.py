@@ -62,7 +62,7 @@ from GUI.results import ResultsPage
 from GUI.nir_classifier import FEATURE_NAMES, NIRClassifier
 from GUI.nir_analysis import NIRAnalysisPage
 from GUI.settings import SettingsPage
-from GUI.styles import APP_STYLE
+from GUI.styles import APP_STYLE, COCOA_GOLD_COLORS
 from NIR.as7265x import AS7265XReader, WAVELENGTHS
 
 
@@ -235,10 +235,13 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "pricing_inputs_required_dialog",
             )
             self.assertIn(
-                "background-color: #ffffff;",
+                "background-color: rgba(70, 42, 30, 0.62);",
                 dialog.styleSheet(),
             )
-            self.assertIn("border: 1px solid #9ca3af;", dialog.styleSheet())
+            self.assertIn(
+                "border: 1px solid rgba(224, 165, 38, 0.35);",
+                dialog.styleSheet(),
+            )
             card = dialog.findChild(QFrame, "pricing_inputs_required_card")
             self.assertIsNotNone(card)
             message = dialog.findChild(
@@ -504,6 +507,23 @@ class HardwareCompatibilityTests(unittest.TestCase):
             25,
         )
 
+    def test_cocoa_theme_color_tokens_expand_without_prefix_collisions(self):
+        self.assertNotIn("$", APP_STYLE)
+        for key in (
+            "card",
+            "gold",
+            "gold_light",
+            "gold_soft",
+            "gold_text",
+            "text",
+            "warning",
+            "header",
+        ):
+            self.assertIn(COCOA_GOLD_COLORS[key], APP_STYLE)
+        self.assertNotIn("#e0a526_light", APP_STYLE)
+        self.assertNotIn("#e0a526_soft", APP_STYLE)
+        self.assertNotIn("#e0a526_text", APP_STYLE)
+
     def test_camera_unavailable_message_uses_readable_theme_colors_and_fonts(self):
         previous_style = self.application.styleSheet()
         self.application.setStyleSheet(APP_STYLE)
@@ -522,19 +542,19 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
         self.assertEqual(
             ok_button.palette().color(ok_button.backgroundRole()).name(),
-            "#2e7d4f",
+            "#e0a526",
         )
         self.assertEqual(
             ok_button.palette().color(ok_button.foregroundRole()).name(),
-            "#ffffff",
+            "#2a1508",
         )
         self.assertEqual(
             preview.palette().color(preview.backgroundRole()).name(),
-            "#f4fbf5",
+            "#462a1e",
         )
         self.assertEqual(
             preview.palette().color(preview.foregroundRole()).name(),
-            "#173f2a",
+            "#fdf3e0",
         )
         self.assertEqual(ok_button.font().weight(), 700)
         self.assertEqual(preview.font().weight(), 700)
@@ -4866,7 +4886,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 scroll.viewport().palette().color(
                     scroll.viewport().backgroundRole()
                 ).name(),
-                "#f4f6f8",
+                "#22130d",
             )
 
         panel.deleteLater()
@@ -5052,7 +5072,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.application.processEvents()
         self.assertEqual(
             dialog.grab().toImage().pixelColor(2, 2).name(),
-            "#ffffff",
+            "#3a2318",
         )
         self.assertEqual(
             dialog.password_input.echoMode(),

@@ -73,6 +73,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QMediaDevices
 from .animated_button import AnimatedButton
+from .styles import COCOA_GOLD_COLORS
 from .nir_classifier import (
     NIRClassifier,
     NIRMoisturePredictor,
@@ -160,19 +161,18 @@ class GradeDistributionWidget(QWidget):
     def paintEvent(self, event: Any) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.fillRect(self.rect(), QColor("#ffffff"))
 
         total = sum(self.grade_counts.values())
         colors = (
-            QColor("#43845a"),
-            QColor("#98cda3"),
-            QColor("#f0a54a"),
+            QColor(COCOA_GOLD_COLORS["gold"]),
+            QColor(COCOA_GOLD_COLORS["gold_soft"]),
+            QColor(COCOA_GOLD_COLORS["grade_c"]),
         )
         rect = self.rect().adjusted(8, 8, -8, -8)
 
         if total <= 0:
-            painter.setBrush(QColor("#e4ebe7"))
-            painter.setPen(QColor("#e4ebe7"))
+            painter.setBrush(QColor(COCOA_GOLD_COLORS["chart_track"]))
+            painter.setPen(QColor(COCOA_GOLD_COLORS["chart_track"]))
             painter.drawEllipse(rect)
         else:
             start_angle = 90 * 16
@@ -182,16 +182,16 @@ class GradeDistributionWidget(QWidget):
                     continue
                 span_angle = -int(count * 360 * 16 / total)
                 painter.setBrush(color)
-                painter.setPen(QColor("#ffffff"))
+                painter.setPen(QColor(COCOA_GOLD_COLORS["card_solid"]))
                 painter.drawPie(rect, start_angle, span_angle)
                 start_angle += span_angle
 
         center = rect.adjusted(48, 48, -48, -48)
-        painter.setBrush(QColor("#ffffff"))
-        painter.setPen(QColor("#ffffff"))
+        painter.setBrush(QColor(COCOA_GOLD_COLORS["donut_hole"]))
+        painter.setPen(QColor(COCOA_GOLD_COLORS["donut_hole"]))
         painter.drawEllipse(center)
 
-        painter.setPen(QColor("#173f2a"))
+        painter.setPen(QColor(COCOA_GOLD_COLORS["text"]))
         painter.setFont(painter.font())
         font = painter.font()
         font.setPointSize(22)
@@ -2780,7 +2780,11 @@ class Dashboard(QWidget):
         grade_legend = QVBoxLayout()
         grade_legend.setSpacing(8)
         self.grade_legend_labels: dict[str, QLabel] = {}
-        grade_colors = {"A": "#43845a", "B": "#98cda3", "C": "#f0a54a"}
+        grade_colors = {
+            "A": COCOA_GOLD_COLORS["gold"],
+            "B": COCOA_GOLD_COLORS["gold_soft"],
+            "C": COCOA_GOLD_COLORS["grade_c"],
+        }
         for grade in ("A", "B", "C"):
             grade_row = QHBoxLayout()
             swatch = QLabel()
