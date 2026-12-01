@@ -61,8 +61,14 @@ class MainWindow(QMainWindow):
             self.start_system
         )
         self.dashboard_page.stop_system_button.clicked.connect(
-            self.dashboard_page.stop_system
+            self.stop_system
         )
+
+    def stop_system(self) -> None:
+        self.dashboard_page.stop_system()
+        self.bean_data_sheet_page.clear_spectral_response()
+        if self.admin_panel is not None:
+            self.admin_panel.nir_page.clear_spectral_response()
 
     def start_system(self) -> None:
         if self.pricing_page.has_required_pricing_values():

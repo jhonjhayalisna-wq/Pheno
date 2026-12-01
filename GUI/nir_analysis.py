@@ -243,6 +243,12 @@ class NIRAnalysisPage(QWidget):
     def update_spectrum_chart(self):
         self.spectrum_chart_view.set_readings(self.readings)
 
+    def clear_spectral_response(self) -> None:
+        self.readings = [
+            NIRReading(wavelength, None) for wavelength in WAVELENGTHS
+        ]
+        self.update_spectrum_chart()
+
     def append_reading_row(self) -> None:
         row = self.table.rowCount()
         self.table.insertRow(row)

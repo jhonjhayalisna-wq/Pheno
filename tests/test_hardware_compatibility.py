@@ -4299,6 +4299,43 @@ class HardwareCompatibilityTests(unittest.TestCase):
             window.bean_data_sheet_page.actual_total_price_value.text(),
         )
 
+    def test_stop_button_clears_spectral_response_charts(self):
+        window = MainWindow()
+        self.addCleanup(window.close)
+        admin_nir_page = NIRAnalysisPage()
+        self.addCleanup(admin_nir_page.close)
+        window.admin_panel = SimpleNamespace(nir_page=admin_nir_page)
+
+        scan_line = " | ".join(
+            f"{wavelength}nm: {index + 1:.2f}"
+            for index, wavelength in enumerate(WAVELENGTHS)
+        )
+        window.dashboard_page.nir_message_received.emit(scan_line)
+        admin_nir_page.append_serial_line(scan_line)
+
+        bean_sheet_series = (
+            window.bean_data_sheet_page.spectrum_chart.spectrum_series
+        )
+        admin_series = admin_nir_page.spectrum_series
+        self.assertEqual(bean_sheet_series.count(), len(WAVELENGTHS))
+        self.assertEqual(admin_series.count(), len(WAVELENGTHS))
+
+        window.dashboard_page.stop_system_button.setEnabled(True)
+        with patch.object(window.dashboard_page, "stop_system") as stop_system:
+            window.dashboard_page.stop_system_button.click()
+
+        stop_system.assert_called_once_with()
+        self.assertEqual(bean_sheet_series.count(), 0)
+        self.assertEqual(admin_series.count(), 0)
+        self.assertTrue(
+            all(reading.value is None for reading in admin_nir_page.readings)
+        )
+
+        window.dashboard_page.nir_message_received.emit(scan_line)
+        admin_nir_page.append_serial_line(scan_line)
+        self.assertEqual(bean_sheet_series.count(), len(WAVELENGTHS))
+        self.assertEqual(admin_series.count(), len(WAVELENGTHS))
+
     def test_pricing_uses_current_batch_grade_and_weight(self):
         window = MainWindow()
         self.addCleanup(window.close)

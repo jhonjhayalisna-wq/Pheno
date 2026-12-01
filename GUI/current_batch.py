@@ -1013,6 +1013,9 @@ class BeanDataSheetPage(QWidget):
             return
         self.spectrum_chart.set_readings(self.nir_reader.parse_line(line))
 
+    def clear_spectral_response(self) -> None:
+        self.spectrum_chart.clear()
+
     def update_pricing_summary(
         self,
         pns_score: str,

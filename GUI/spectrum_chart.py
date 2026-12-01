@@ -136,3 +136,6 @@ class SpectrumResponseChart(QChartView):
                 )
             ]
         )
+
+    def clear(self) -> None:
+        self.spectrum_series.clear()
