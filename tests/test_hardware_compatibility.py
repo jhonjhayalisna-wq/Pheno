@@ -1591,6 +1591,28 @@ class HardwareCompatibilityTests(unittest.TestCase):
             {"A": 2, "B": 1, "C": 0},
         )
 
+    def test_empty_start_stop_does_not_count_as_processed_batch(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        dashboard.database = SimpleNamespace(
+            enabled=False,
+            create_batch=lambda: None,
+        )
+        dashboard.start_camera = lambda: None
+        dashboard.stop_camera = lambda: None
+
+        dashboard.start_system()
+        self.assertEqual(dashboard.batches_processed_value.text(), "0")
+        dashboard.stop_system()
+        self.assertEqual(dashboard.batches_processed_value.text(), "0")
+
+        dashboard.start_system()
+        dashboard.total_bean_count = 1
+        dashboard.update_all_batches_totals_display(refresh_database=False)
+        self.assertEqual(dashboard.batches_processed_value.text(), "1")
+        dashboard.stop_system()
+        self.assertEqual(dashboard.batches_processed_value.text(), "1")
+
     def test_all_batch_totals_period_buttons_filter_completed_batches(self):
         dashboard = Dashboard()
         self.addCleanup(dashboard.close)
@@ -1751,7 +1773,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(set(dashboard.defect_counts.values()), {0})
         self.assertEqual(dashboard.total_value, 0.0)
         self.assertIs(dashboard.completed_batches[0], completed_batch)
-        self.assertEqual(dashboard.batches_processed_value.text(), "2")
+        self.assertEqual(dashboard.batches_processed_value.text(), "1")
         self.assertEqual(dashboard.total_weight_value.text(), "100.00")
         self.assertEqual(dashboard.total_good_bean_value.text(), "3")
         self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
@@ -1793,7 +1815,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.start_system()
 
         self.assertEqual(len(dashboard.completed_batches), 2)
-        self.assertEqual(dashboard.batches_processed_value.text(), "3")
+        self.assertEqual(dashboard.batches_processed_value.text(), "2")
         self.assertEqual(dashboard.total_weight_value.text(), "175.00")
         self.assertEqual(dashboard.total_good_bean_value.text(), "3")
         self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
@@ -1801,7 +1823,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "2")
         for period in ("TODAY", "THIS WEEK", "ALL TIME"):
             dashboard.set_totals_period(period)
-            self.assertEqual(dashboard.batches_processed_value.text(), "3")
+            self.assertEqual(dashboard.batches_processed_value.text(), "2")
             self.assertEqual(dashboard.total_weight_value.text(), "175.00")
 
     def test_all_batch_totals_fit_screen_and_pair_good_with_foreign(self):

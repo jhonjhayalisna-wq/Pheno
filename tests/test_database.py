@@ -151,11 +151,13 @@ class DatabaseRepositoryTests(unittest.TestCase):
 
     def test_batch_totals_are_aggregated_from_database_values(self):
         repository = database_repository.DatabaseRepository()
+        queries = []
 
         class FakeCursor:
             def execute(self, query, parameters=None):
                 self.query = query
                 self.parameters = parameters
+                queries.append(query)
 
             def fetchone(self):
                 return (2, 31, 14, 11, 6, 12500.5, 930.25)
@@ -185,6 +187,7 @@ class DatabaseRepositoryTests(unittest.TestCase):
         with patch.object(repository, "connection", return_value=connection):
             totals = repository.get_batch_totals()
 
+        self.assertIn("b.item_count > 0", queries[0])
         self.assertEqual(
             totals,
             {

@@ -878,9 +878,8 @@ class Dashboard(QWidget):
         self._reset_current_batch_live_display()
 
     def _finalize_batch_totals(self) -> None:
-        if self.batches_processed == 0:
-            self.batches_processed = 1
-        else:
+        batch_has_data = self._current_batch_has_data()
+        if batch_has_data:
             self.batches_processed += 1
 
         self.total_batch_weight_grams += self.current_batch_weight_grams
@@ -906,6 +905,7 @@ class Dashboard(QWidget):
                 "completed_at": datetime.now(),
                 "weight": self.current_batch_weight_grams,
                 "item_count": nir_confirmed_items,
+                "has_data": batch_has_data,
                 "good_count": self.nir_confirmed_good_bean_count,
                 "foreign_objects": self.batch_foreign_objects,
                 "moisture": (
@@ -942,6 +942,14 @@ class Dashboard(QWidget):
 
         self.batch_completed.emit()
         self.update_all_batches_totals_display()
+
+    def _current_batch_has_data(self) -> bool:
+        return bool(
+            self.total_bean_count
+            or self.good_bean_count
+            or self.not_good_bean_count
+            or self.batch_foreign_objects
+        )
 
     def _reset_current_batch_live_display(self) -> None:
         self.batch_weight_value.setText("0")
@@ -1973,6 +1981,7 @@ class Dashboard(QWidget):
                         self.nir_confirmed_good_bean_count
                         + self.nir_confirmed_bad_bean_count
                     ),
+                    "has_data": self._current_batch_has_data(),
                     "good_count": self.nir_confirmed_good_bean_count,
                     "weight": self.current_batch_weight_grams,
                     "foreign_objects": self.batch_foreign_objects,
@@ -2007,7 +2016,7 @@ class Dashboard(QWidget):
             total_foreign_objects = int(database_totals["foreign_count"])
             total_value = float(database_totals["total_value"])
             if self.system_running:
-                batch_count += 1
+                batch_count += int(self._current_batch_has_data())
                 total_items += self.total_bean_count
                 good_items += self.good_bean_count
                 bad_items += self.not_good_bean_count
@@ -2015,7 +2024,15 @@ class Dashboard(QWidget):
                 total_foreign_objects += self.batch_foreign_objects
                 total_value += self.total_value
         else:
-            batch_count = len(filtered_batches)
+            batch_count = sum(
+                record.get(
+                    "has_data",
+                    int(record.get("item_count", 0) or 0) > 0
+                    or int(record.get("good_count", 0) or 0) > 0
+                    or int(record.get("foreign_objects", 0) or 0) > 0,
+                )
+                for record in filtered_batches
+            )
             total_items = sum(
                 int(record["item_count"]) for record in filtered_batches
             )

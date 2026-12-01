@@ -843,7 +843,16 @@ class DatabaseRepository:
                 try:
                     cursor.execute(
                         f"""
-                        SELECT COUNT(*),
+                        SELECT COALESCE(SUM(
+                                   CASE
+                                     WHEN b.item_count > 0
+                                       OR b.good_bean_count > 0
+                                       OR b.bad_bean_count > 0
+                                       OR b.foreign_object_count > 0
+                                     THEN 1
+                                     ELSE 0
+                                   END
+                               ), 0),
                                COALESCE(SUM(b.item_count), 0),
                                COALESCE(SUM(b.good_bean_count), 0),
                                COALESCE(SUM(b.bad_bean_count), 0),
