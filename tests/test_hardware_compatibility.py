@@ -2548,14 +2548,14 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 page.table.horizontalHeaderItem(column).text()
                 for column in range(page.table.columnCount())
             ],
-            [f"{wavelength}NM" for wavelength in WAVELENGTHS],
+            ["No."] + [f"{wavelength}NM" for wavelength in WAVELENGTHS],
         )
         self.assertEqual(
             [
                 page.table.cellWidget(0, column).text()
                 for column in range(page.table.columnCount())
             ],
-            [f"{value:.2f}" for value in expected_values],
+            ["1"] + [f"{value:.2f}" for value in expected_values],
         )
         self.assertEqual(page.spectrum_series.count(), len(WAVELENGTHS))
         self.assertEqual(
@@ -2694,7 +2694,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(
             [page.table.cellWidget(0, column).text()
              for column in range(page.table.columnCount())],
-            [f"{value:.2f}" for value in values],
+            ["1"] + [f"{value:.2f}" for value in values],
         )
         self.assertEqual(
             [
@@ -2710,6 +2710,26 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.arduino_timer.stop()
         panel.deleteLater()
         dashboard.close()
+
+    def test_nir_reading_row_number_tracks_current_bean_id(self):
+        page = NIRAnalysisPage()
+        self.addCleanup(page.deleteLater)
+
+        for bean_number in (1, 2):
+            bean_id = f"20261202{bean_number:04d}"
+            page.update_bean_data(
+                {"bean_id": bean_id}
+            )
+            page.append_serial_line("410nm: 1.00")
+            self.assertEqual(page.spectrum_bean_id_value.text(), bean_id)
+
+        self.assertEqual(
+            page.table.horizontalHeaderItem(0).text(),
+            "No.",
+        )
+        self.assertEqual(page.table.horizontalHeaderItem(1).text(), "410NM")
+        self.assertEqual(page.table.cellWidget(0, 0).text(), "1")
+        self.assertEqual(page.table.cellWidget(1, 0).text(), "2")
 
     def test_pricing_calculator_matches_weighted_price_formula(self):
         result = PricingSettingsPage.calculate_price(

@@ -24,6 +24,7 @@ class NIRAnalysisPage(QWidget):
         self.readings = [NIRReading(wavelength, None) for wavelength in WAVELENGTHS]
         self.received_serial_data = False
         self.scanning = False
+        self.current_bean_number: int | None = None
         self.setup_ui()
 
     def setup_ui(self):
@@ -125,14 +126,20 @@ class NIRAnalysisPage(QWidget):
         self.table = table
         table.setObjectName("nir_table")
         table.setAccessibleName("Live AS7265X readings")
-        table.setColumnCount(len(WAVELENGTHS))
-        table.setHorizontalHeaderLabels([f"{wavelength}NM" for wavelength in WAVELENGTHS])
+        table.setColumnCount(len(WAVELENGTHS) + 1)
+        table.setHorizontalHeaderLabels(
+            ["No."] + [f"{wavelength}NM" for wavelength in WAVELENGTHS]
+        )
         table.setRowCount(0)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.setMinimumHeight(360)
         table.horizontalHeader().setSectionsMovable(False)
         table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.Stretch
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            0,
+            QHeaderView.ResizeMode.ResizeToContents,
         )
         table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         table.verticalHeader().setDefaultSectionSize(34)
@@ -170,7 +177,9 @@ class NIRAnalysisPage(QWidget):
             self.moisture_content_value.setText(str(value))
 
     def update_bean_data(self, metrics: Mapping[str, Any]) -> None:
-        self.set_bean_id(str(metrics.get("bean_id") or "--"))
+        bean_id = str(metrics.get("bean_id") or "")
+        self.set_bean_id(bean_id or "--")
+        self.current_bean_number = self._bean_number_from_id(bean_id)
         self.set_moisture_content(metrics.get("moisture"))
         if "nir_classification" in metrics or "nir_confidence" in metrics:
             confidence = metrics.get("nir_confidence")
@@ -183,6 +192,13 @@ class NIRAnalysisPage(QWidget):
                 str(metrics.get("nir_classification") or ""),
                 confidence_percent,
             )
+
+    @staticmethod
+    def _bean_number_from_id(bean_id: str) -> int | None:
+        if len(bean_id) <= 8 or not bean_id.isdigit():
+            return None
+        bean_number = int(bean_id[8:])
+        return bean_number or None
 
     def set_scanning_state(self, enabled: bool) -> None:
         self.scanning = bool(enabled)
@@ -230,9 +246,13 @@ class NIRAnalysisPage(QWidget):
     def append_reading_row(self) -> None:
         row = self.table.rowCount()
         self.table.insertRow(row)
+        bean_number = self.current_bean_number or row + 1
+        number_cell = QLabel(str(bean_number))
+        number_cell.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.table.setCellWidget(row, 0, number_cell)
         for column, reading in enumerate(self.readings):
             value = "--" if reading.value is None else f"{reading.value:.2f}"
             reading_item = QLabel(value)
             reading_item.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.table.setCellWidget(row, column, reading_item)
+            self.table.setCellWidget(row, column + 1, reading_item)
         self.table.scrollToBottom()
