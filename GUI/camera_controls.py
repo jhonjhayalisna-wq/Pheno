@@ -82,6 +82,11 @@ def camera_controls_for_start(values: Mapping[int, float]) -> dict[int, float]:
         cv2.CAP_PROP_AUTO_WB
     ]:
         controls.pop(cv2.CAP_PROP_WB_TEMPERATURE, None)
+    # Camera hue ranges vary by driver; leave its default unless changed.
+    if controls.get(cv2.CAP_PROP_HUE) == CAMERA_CONTROL_DEFAULTS[
+        cv2.CAP_PROP_HUE
+    ]:
+        controls.pop(cv2.CAP_PROP_HUE, None)
     return controls
 
 

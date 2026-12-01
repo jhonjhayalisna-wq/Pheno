@@ -15,6 +15,7 @@ from GUI.camera_controls import (
     CAMERA_RESOLUTIONS,
     apply_camera_controls,
     apply_camera_stream_settings,
+    camera_controls_for_start,
 )
 from GUI.dashboard import Dashboard
 
@@ -91,6 +92,17 @@ class CameraControlTests(unittest.TestCase):
 
         self.assertEqual(len(capture.values), len(CAMERA_CONTROL_DEFAULTS) - 1)
         self.assertEqual(unsupported, [CAMERA_CONTROL_NAMES[cv2.CAP_PROP_SHARPNESS]])
+
+    def test_camera_start_does_not_force_default_hue_but_keeps_manual_hue(self):
+        controls = camera_controls_for_start(CAMERA_CONTROL_DEFAULTS)
+        self.assertNotIn(cv2.CAP_PROP_HUE, controls)
+
+        manual_controls = dict(CAMERA_CONTROL_DEFAULTS)
+        manual_controls[cv2.CAP_PROP_HUE] = 160
+        self.assertEqual(
+            camera_controls_for_start(manual_controls)[cv2.CAP_PROP_HUE],
+            160,
+        )
 
     def test_resolution_and_frame_rate_are_applied_to_capture(self):
         class FakeCapture:
@@ -443,7 +455,6 @@ class CameraControlTests(unittest.TestCase):
                 (cv2.CAP_PROP_AUTO_WB, 1),
                 (cv2.CAP_PROP_BRIGHTNESS, 128),
                 (cv2.CAP_PROP_CONTRAST, 128),
-                (cv2.CAP_PROP_HUE, 128),
                 (cv2.CAP_PROP_SATURATION, 128),
                 (cv2.CAP_PROP_SHARPNESS, 128),
             ],
@@ -456,7 +467,6 @@ class CameraControlTests(unittest.TestCase):
                 (cv2.CAP_PROP_AUTO_WB, 1),
                 (cv2.CAP_PROP_BRIGHTNESS, 128),
                 (cv2.CAP_PROP_CONTRAST, 128),
-                (cv2.CAP_PROP_HUE, 128),
                 (cv2.CAP_PROP_SATURATION, 128),
                 (cv2.CAP_PROP_SHARPNESS, 128),
             ],

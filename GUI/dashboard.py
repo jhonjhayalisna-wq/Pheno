@@ -1407,7 +1407,7 @@ class Dashboard(QWidget):
             else min(360, max(180, width - 36))
         )
         preview_width = max(180, preview_width // 9 * 9)
-        preview_height = preview_width * 16 // 9
+        preview_height = preview_width * 16 // 9 - 20
         self.camera_frame.setFixedSize(preview_width, preview_height)
         self.updateGeometry()
 
@@ -2923,8 +2923,8 @@ class Dashboard(QWidget):
         self.camera_frame = QLabel("Camera is Off")
         self.camera_frame.setObjectName("camera_frame")
         self.camera_frame.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.camera_frame.setMinimumSize(180, 320)
-        self.camera_frame.setMaximumSize(360, 640)
+        self.camera_frame.setMinimumSize(180, 300)
+        self.camera_frame.setMaximumSize(360, 620)
         self.camera_frame.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding,
@@ -2933,7 +2933,7 @@ class Dashboard(QWidget):
 
         camera_layout.addWidget(camera_title)
         camera_preview_layout = QHBoxLayout()
-        camera_preview_layout.setContentsMargins(0, 0, 0, 30)
+        camera_preview_layout.setContentsMargins(0, 10, 0, 20)
         camera_preview_layout.addStretch()
         camera_preview_layout.addWidget(self.camera_frame)
         camera_preview_layout.addStretch()

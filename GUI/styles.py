@@ -1534,10 +1534,10 @@ QDoubleSpinBox {
 /* Camera */
 
 QLabel#camera_frame {
-    background-color: #17251d;
-    border: 1px solid #2d4637;
+    background-color: $input;
+    border: 1px solid $header_border;
     border-radius: 10px;
-    color: #dce9e1;
+    color: $text;
     font-size: 15px;
     font-weight: 600;
     padding: 18px;

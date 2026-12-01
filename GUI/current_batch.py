@@ -314,7 +314,7 @@ class BeanDataSheetPage(QWidget):
             nir_results_layout,
         )
         self.spectral_quality_value = self._create_nir_result_card(
-            "QUALITY (SPECTRAL)",
+            "QUALITY",
             "",
             nir_results_layout,
         )

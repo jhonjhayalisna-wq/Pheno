@@ -525,6 +525,17 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertNotIn("#e0a526_soft", APP_STYLE)
         self.assertNotIn("#e0a526_text", APP_STYLE)
 
+    def test_dashboard_camera_preview_background_uses_cocoa_theme(self):
+        preview = QLabel()
+        preview.setObjectName("camera_frame")
+        preview.setStyleSheet(APP_STYLE)
+        preview.ensurePolished()
+
+        self.assertEqual(
+            preview.palette().color(preview.backgroundRole()).name(),
+            COCOA_GOLD_COLORS["input"],
+        )
+
     def test_camera_unavailable_message_uses_readable_theme_colors_and_fonts(self):
         previous_style = self.application.styleSheet()
         self.application.setStyleSheet(APP_STYLE)
@@ -1843,7 +1854,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         preview_width = max(180, preview_width // 9 * 9)
         self.assertEqual(
             dashboard.camera_frame.size().toTuple(),
-            (preview_width, preview_width * 16 // 9),
+            (preview_width, preview_width * 16 // 9 - 20),
         )
         self.assertEqual(dashboard.layout().contentsMargins().top(), 0)
         heading_cards_layout = dashboard.layout().itemAt(0).layout()
@@ -1880,14 +1891,14 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.camera_frame.setPixmap(QPixmap(640, 480))
         dashboard.update_camera_status("Camera is Off")
         self.assertEqual(dashboard.camera_frame.size(), live_size)
-        self.assertEqual(
+        preview_layout_margins = (
             dashboard.camera_container.layout()
             .itemAt(1)
             .layout()
             .contentsMargins()
-            .bottom(),
-            30,
         )
+        self.assertEqual(preview_layout_margins.top(), 10)
+        self.assertEqual(preview_layout_margins.bottom(), 20)
         frame_center = dashboard.camera_frame.mapTo(
             dashboard.camera_container,
             QPoint(dashboard.camera_frame.width() // 2, 0),
@@ -1906,6 +1917,20 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.camera_timer.stop()
         dashboard.arduino_timer.stop()
         scroll.close()
+
+    def test_dashboard_camera_preview_uses_300px_height_and_inset_margins(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        dashboard.resize(630, 420)
+        dashboard.update_responsive_layout()
+
+        preview_layout = dashboard.camera_container.layout().itemAt(1).layout()
+        margins = preview_layout.contentsMargins()
+        self.assertEqual(dashboard.camera_frame.size().toTuple(), (180, 300))
+        self.assertEqual(margins.top(), 10)
+        self.assertEqual(margins.bottom(), 20)
+        dashboard.camera_timer.stop()
+        dashboard.arduino_timer.stop()
 
     def test_dashboard_shows_total_beans_as_fifth_evenly_spaced_card(self):
         dashboard = Dashboard()
@@ -3812,6 +3837,15 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertIn(
             "SPECTRAL RESPONSE",
             [label.text() for label in page.findChildren(QLabel)],
+        )
+        quality_labels = page.findChildren(
+            QLabel,
+            "bean_sheet_nir_result_label",
+        )
+        self.assertIn("QUALITY", [label.text() for label in quality_labels])
+        self.assertNotIn(
+            "QUALITY (SPECTRAL)",
+            [label.text() for label in quality_labels],
         )
         spectrum_values = [
             float(index + 1) for index in range(len(WAVELENGTHS))
