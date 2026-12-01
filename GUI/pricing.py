@@ -62,6 +62,7 @@ class PricingSettingsPage(QWidget):
     pricing_summary_updated = Signal(str, str, str)
     total_price_updated = Signal(object)
     moisture_grade_scores_updated = Signal(object)
+    pns_grade_scores_updated = Signal(object)
 
     def __init__(
         self,
@@ -961,6 +962,17 @@ class PricingSettingsPage(QWidget):
 
     def _grade_scores_changed(self) -> None:
         self._apply_grade_scores()
+        scores = {
+            grade: self._entered_value(score_input)
+            for grade, score_input in self.pns_grade_score_inputs.items()
+        }
+        if all(
+            score is not None and 0 <= score <= 100
+            for score in scores.values()
+        ):
+            self.pns_grade_scores_updated.emit(
+                self.get_pns_grade_scores()
+            )
 
     def _moisture_grade_scores_changed(self) -> None:
         self._grade_scores_changed()
@@ -972,6 +984,12 @@ class PricingSettingsPage(QWidget):
         return {
             grade: score_input.text().strip()
             for grade, score_input in self.moisture_grade_score_inputs.items()
+        }
+
+    def get_pns_grade_scores(self) -> dict[str, str]:
+        return {
+            grade: score_input.text().strip()
+            for grade, score_input in self.pns_grade_score_inputs.items()
         }
 
     def set_grading_data(

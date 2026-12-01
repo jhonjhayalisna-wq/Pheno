@@ -107,6 +107,7 @@ class FakeDashboard(QWidget):
         self.camera_source = 0
         self.nir_detected = False
         self.nir_connected = False
+        self.pns_grade_scores = {}
         self.ir_batch_active = False
         self.nir_scanning = False
         self.servo_sweeping = {1: False, 2: False}
@@ -175,6 +176,15 @@ class FakeDashboard(QWidget):
     def start_system(self):
         self.commands.append(("sample", True))
         self.start_camera()
+
+    def set_pns_grade_scores(self, scores):
+        self.pns_grade_scores = {
+            grade: float(score)
+            for grade, score in scores.items()
+        }
+
+    def update_current_batch_total_price(self, _total_price):
+        pass
 
     def stop_system(self):
         self.commands.append(("sample", False))
@@ -290,6 +300,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         window.dashboard_page.start_system_button.click()
 
         self.assertEqual(window.dashboard_page.camera_start_count, 1)
+        self.assertEqual(
+            window.dashboard_page.pns_grade_scores,
+            {"A": 100.0, "B": 90.0, "C": 90.0},
+        )
 
     def test_main_window_uses_requested_system_font_tiers(self):
         previous_style = self.application.styleSheet()
@@ -3187,6 +3201,37 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(len(finalized_batches), 1)
         self.assertEqual(finalized_batches[0]["total_price"], 12.34)
 
+    def test_finalized_pns_score_uses_good_beans_and_pricing_settings(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        pricing_page = PricingSettingsPage()
+        self.addCleanup(pricing_page.deleteLater)
+        pricing_page.pns_grade_scores_updated.connect(
+            dashboard.set_pns_grade_scores
+        )
+        finalized_batches = []
+        dashboard.database = SimpleNamespace(
+            enabled=False,
+            finalize_batch=lambda **values: finalized_batches.append(values),
+        )
+        dashboard.database_batch_id = 42
+        dashboard.total_bean_count = 140
+        dashboard.good_bean_count = 110
+        dashboard.not_good_bean_count = 30
+        dashboard.nir_confirmed_good_bean_count = 110
+        dashboard.nir_confirmed_bad_bean_count = 30
+        dashboard.current_batch_weight_grams = 100.0
+        pricing_page.pns_grade_score_inputs["B"].setText("73.5")
+        pricing_page.pns_grade_score_inputs["C"].setText("41")
+
+        dashboard._finalize_batch_totals()
+
+        self.assertEqual(dashboard.completed_batches[-1]["pns_grade"], "B")
+        self.assertEqual(dashboard.completed_batches[-1]["pns_score"], 73.5)
+        self.assertEqual(finalized_batches[0]["pns_item_count"], 110)
+        self.assertEqual(finalized_batches[0]["pns_grade"], "B")
+        self.assertEqual(finalized_batches[0]["pns_score"], 73.5)
+
     def test_grade_scores_are_user_entered_and_drive_pricing(self):
         page = PricingSettingsPage()
         labels = {
@@ -4423,6 +4468,29 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.average_moisture_content_value.text(), "7.00%")
         page.deleteLater()
 
+    def test_average_moisture_matches_displayed_moisture_table_values(self):
+        page = BeanDataSheetPage()
+        for index, moisture in enumerate((6.004, 6.004, 6.014), start=1):
+            page.update_dashboard_metrics(
+                {
+                    "bean_id": f"good-{index}",
+                    "bean_count": index,
+                    "batch_number": 1,
+                    "moisture": moisture,
+                    "quality": "GOOD",
+                }
+            )
+
+        page.show_table("Moisture Content Sample")
+        displayed_values = [
+            float(page.data_table.item(row, 1).text())
+            for row in range(page.data_table.rowCount())
+        ]
+        expected_average = f"{sum(displayed_values) / len(displayed_values):.2f}%"
+        self.assertEqual(page.average_moisture_content_value.text(), expected_average)
+        self.assertEqual(expected_average, "6.00%")
+        page.deleteLater()
+
     def test_moisture_table_uses_configured_grade_scores(self):
         window = MainWindow()
         self.addCleanup(window.close)
@@ -5157,6 +5225,52 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(page.pns_grade_value.text(), "C")
         page.deleteLater()
+
+    def test_current_batch_pns_score_and_price_use_good_bean_count(self):
+        bean_page = BeanDataSheetPage()
+        pricing_page = PricingSettingsPage()
+        pricing_page.base_price_input.setText("200")
+        pricing_page.moisture_effect_slider.setValue(50)
+        for grade, score in {"A": "100", "B": "80", "C": "60"}.items():
+            pricing_page.pns_grade_score_inputs[grade].setText(score)
+            pricing_page.moisture_grade_score_inputs[grade].setText(score)
+        pricing_page.save_inputs_button.click()
+        bean_page.grading_data_updated.connect(
+            pricing_page.set_grading_data
+        )
+        pricing_page.pricing_summary_updated.connect(
+            bean_page.update_pricing_summary
+        )
+
+        for index in range(100):
+            bean_page.update_dashboard_metrics(
+                {
+                    "bean_id": f"good-{index}",
+                    "bean_count": index + 1,
+                    "batch_number": 1,
+                    "batch_weight_grams": 100.0,
+                    "moisture": 7.0,
+                    "quality": "GOOD",
+                }
+            )
+        for index in range(30):
+            bean_page.update_dashboard_metrics(
+                {
+                    "bean_id": f"bad-{index}",
+                    "bean_count": 101 + index,
+                    "batch_number": 1,
+                    "batch_weight_grams": 100.0,
+                    "quality": "MOLDY",
+                }
+            )
+
+        self.assertEqual(bean_page.pns_grade_value.text(), "A")
+        self.assertEqual(pricing_page.current_pns_grade, "A")
+        self.assertEqual(bean_page.actual_pns_score_value.text(), "100")
+        self.assertEqual(pricing_page.total_price_result.text(), "₱ 20.00")
+        self.assertEqual(bean_page.actual_total_price_value.text(), "₱ 20.00")
+        bean_page.deleteLater()
+        pricing_page.deleteLater()
 
     def test_pns_history_grade_uses_measured_sample_weight(self):
         page = BeanDataSheetPage()

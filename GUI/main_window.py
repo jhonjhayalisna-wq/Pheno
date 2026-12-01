@@ -72,6 +72,8 @@ class MainWindow(QMainWindow):
 
     def start_system(self) -> None:
         if self.pricing_page.has_required_pricing_values():
+            pns_scores = self.pricing_page.get_pns_grade_scores()
+            self.dashboard_page.set_pns_grade_scores(pns_scores)
             self.dashboard_page.start_system()
             database = getattr(self.dashboard_page, "database", None)
             batch_id = getattr(self.dashboard_page, "database_batch_id", None)
@@ -84,7 +86,6 @@ class MainWindow(QMainWindow):
                 moisture_scores = (
                     self.pricing_page.moisture_grade_score_inputs
                 )
-                pns_scores = self.pricing_page.pns_grade_score_inputs
                 save_pricing_snapshot(
                     batch_id=batch_id,
                     base_price_per_kg=float(
@@ -95,8 +96,8 @@ class MainWindow(QMainWindow):
                         for grade, field in moisture_scores.items()
                     },
                     pns_grade_scores={
-                        grade: float(field.text())
-                        for grade, field in pns_scores.items()
+                        grade: float(pns_scores[grade])
+                        for grade in ("A", "B", "C")
                     },
                     moisture_effect_percent=(
                         self.pricing_page.moisture_effect_slider.value()
@@ -397,6 +398,9 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(history_scroll)
 
         self.pricing_page = PricingSettingsPage()
+        self.pricing_page.pns_grade_scores_updated.connect(
+            self.dashboard_page.set_pns_grade_scores
+        )
         self.pricing_page.pricing_summary_updated.connect(
             self.bean_data_sheet_page.update_pricing_summary
         )
@@ -414,7 +418,7 @@ class MainWindow(QMainWindow):
         )
         self.pricing_page.set_grading_data(
             self.bean_data_sheet_page.current_passed_average_moisture,
-            self.bean_data_sheet_page.current_bean_count,
+            self.bean_data_sheet_page.current_good_bean_count,
             self.bean_data_sheet_page.current_batch_weight_grams,
         )
         self.dashboard_page.nir_message_received.connect(

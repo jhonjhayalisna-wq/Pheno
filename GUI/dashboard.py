@@ -384,6 +384,7 @@ class Dashboard(QWidget):
         self.total_moisture_percent = 0.0
         self.moisture_sample_count = 0
         self.total_pns_score = 0
+        self.pns_grade_scores = {"A": 100.0, "B": 80.0, "C": 60.0}
         self.current_batch_total_price = 0.0
         self.current_bean_foreign_object = False
         self.grade_counts = {"A": 0, "B": 0, "C": 0}
@@ -1240,7 +1241,7 @@ class Dashboard(QWidget):
             self.batches_processed += 1
 
         self.total_batch_weight_grams += self.current_batch_weight_grams
-        batch_items = self.good_bean_count + self.not_good_bean_count
+        pns_item_count = self.good_bean_count
         nir_confirmed_items = (
             self.nir_confirmed_good_bean_count
             + self.nir_confirmed_bad_bean_count
@@ -1250,11 +1251,15 @@ class Dashboard(QWidget):
             self.total_moisture_percent += self.current_nir_moisture
             self.moisture_sample_count += 1
 
-        batch_grade = pns_grade_from_weighted_count(
-            batch_items,
-            self.current_batch_weight_grams,
+        batch_grade = (
+            pns_grade_from_weighted_count(
+                pns_item_count,
+                self.current_batch_weight_grams,
+            )
+            if pns_item_count > 0
+            else ""
         )
-        batch_pns_score = {"A": 100, "B": 80, "C": 60}.get(batch_grade, 0)
+        batch_pns_score = self.pns_grade_scores.get(batch_grade, 0.0)
         self.total_pns_score += batch_pns_score
 
         self.completed_batches.append(
@@ -1292,13 +1297,29 @@ class Dashboard(QWidget):
                     else None
                 ),
                 total_price=self.current_batch_total_price,
-                pns_item_count=batch_items,
+                pns_item_count=pns_item_count,
                 pns_grade=batch_grade,
                 pns_score=batch_pns_score,
             )
 
         self.batch_completed.emit()
         self.update_all_batches_totals_display()
+
+    def set_pns_grade_scores(self, scores: Mapping[str, Any]) -> None:
+        configured_scores: dict[str, float] = {}
+        for grade in ("A", "B", "C"):
+            try:
+                score = float(scores[grade])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"PNS score for grade {grade} must be numeric."
+                ) from exc
+            if not isfinite(score) or not 0 <= score <= 100:
+                raise ValueError(
+                    f"PNS score for grade {grade} must be between 0 and 100."
+                )
+            configured_scores[grade] = score
+        self.pns_grade_scores = configured_scores
 
     def update_current_batch_total_price(
         self,
@@ -2335,10 +2356,10 @@ class Dashboard(QWidget):
             )
         live_pns_grade = (
             pns_grade_from_weighted_count(
-                self.good_bean_count + self.not_good_bean_count,
+                self.good_bean_count,
                 self.current_batch_weight_grams,
             )
-            if self.system_running
+            if self.system_running and self.good_bean_count > 0
             else ""
         )
         batches = list(self.completed_batches)

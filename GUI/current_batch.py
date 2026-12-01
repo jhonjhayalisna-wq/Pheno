@@ -146,6 +146,7 @@ class BeanDataSheetPage(QWidget):
         self.current_passed_average_moisture: float | None = None
         self.moisture_grade_scores: dict[str, float] | None = None
         self.current_bean_count = 0
+        self.current_good_bean_count: int | None = None
         self.current_batch_weight_grams: float | None = None
         self._displayed_total_weight_grams: float | None = None
         self._target_total_weight_grams: float | None = None
@@ -1329,11 +1330,23 @@ class BeanDataSheetPage(QWidget):
             else ""
         )
         self.pns_grade_value.setText(pns_grade)
+        self.current_good_bean_count = (
+            good_bean_count if good_bean_count > 0 else None
+        )
 
         # Moisture averages (all beans, and GOOD beans only).
         moisture_values: list[float] = []
         moisture_table_records = self._current_moisture_sample_records()
+        moisture_table_rows = [
+            self._moisture_row(record)
+            for record in moisture_table_records
+        ]
         passed_moisture_values: list[float] = []
+        displayed_moisture_values = [
+            float(row[1])
+            for row in moisture_table_rows
+            if row[1]
+        ]
         for record in current_records:
             moisture = _to_float(record.get("moisture"))
             if moisture is None:
@@ -1354,14 +1367,19 @@ class BeanDataSheetPage(QWidget):
             if passed_moisture_values
             else None
         )
+        displayed_moisture_average = (
+            sum(displayed_moisture_values) / len(displayed_moisture_values)
+            if displayed_moisture_values
+            else None
+        )
         self.current_average_moisture = average_moisture
         self.current_passed_average_moisture = passed_average_moisture
         self.current_bean_count = batch_bean_count
 
         self.average_moisture_content_value.setText(
             ""
-            if passed_average_moisture is None
-            else f"{passed_average_moisture:.2f}%"
+            if displayed_moisture_average is None
+            else f"{displayed_moisture_average:.2f}%"
         )
         if (
             reported_good_count is not None
@@ -1391,7 +1409,7 @@ class BeanDataSheetPage(QWidget):
 
         self.grading_data_updated.emit(
             passed_average_moisture,
-            batch_bean_count,
+            self.current_good_bean_count,
             batch_weight,
         )
         self.batch_history_updated.emit(history_rows)

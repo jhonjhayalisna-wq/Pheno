@@ -640,7 +640,7 @@ class DatabaseRepository:
         total_price: float,
         pns_item_count: int,
         pns_grade: str,
-        pns_score: int | None,
+        pns_score: int | float | None,
     ) -> bool:
         try:
             with self.connection() as connection:
