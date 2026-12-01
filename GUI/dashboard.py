@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 import re
 import time
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from math import isfinite
 from pathlib import Path
 from time import perf_counter
@@ -369,7 +370,7 @@ class Dashboard(QWidget):
         self.total_moisture_percent = 0.0
         self.moisture_sample_count = 0
         self.total_pns_score = 0
-        self.total_value = 0.0
+        self.current_batch_total_price = 0.0
         self.current_bean_foreign_object = False
         self.grade_counts = {"A": 0, "B": 0, "C": 0}
         self.defect_counts = {
@@ -846,7 +847,7 @@ class Dashboard(QWidget):
         self.good_batch_weight_grams = 0.0
         self.not_good_batch_weight_grams = 0.0
         self.batch_foreign_objects = 0
-        self.total_value = 0.0
+        self.current_batch_total_price = 0.0
         self._reset_current_bean_readings()
         self.foreign_object_count_value.setText("0")
         self.update_quality_totals_display()
@@ -915,7 +916,7 @@ class Dashboard(QWidget):
                 ),
                 "pns_grade": batch_grade,
                 "pns_score": batch_pns_score,
-                "total_value": self.total_value,
+                "total_price": self.current_batch_total_price,
                 "grade_counts": dict(self.grade_counts),
                 "defect_counts": dict(self.defect_counts),
             }
@@ -934,7 +935,7 @@ class Dashboard(QWidget):
                     if self.moisture_sample_count > 0
                     else None
                 ),
-                total_value=self.total_value,
+                total_price=self.current_batch_total_price,
                 pns_item_count=batch_items,
                 pns_grade=batch_grade,
                 pns_score=batch_pns_score,
@@ -942,6 +943,16 @@ class Dashboard(QWidget):
 
         self.batch_completed.emit()
         self.update_all_batches_totals_display()
+
+    def update_current_batch_total_price(
+        self,
+        total_price: Decimal | None,
+    ) -> None:
+        self.current_batch_total_price = (
+            float(total_price) if total_price is not None else 0.0
+        )
+        if self.system_running:
+            self.update_all_batches_totals_display(refresh_database=False)
 
     def _current_batch_has_data(self) -> bool:
         return bool(
@@ -1985,7 +1996,7 @@ class Dashboard(QWidget):
                     "good_count": self.nir_confirmed_good_bean_count,
                     "weight": self.current_batch_weight_grams,
                     "foreign_objects": self.batch_foreign_objects,
-                    "total_value": self.total_value,
+                    "total_price": self.current_batch_total_price,
                     "pns_grade": live_pns_grade,
                     "grade_counts": dict(self.grade_counts),
                     "defect_counts": dict(self.defect_counts),
@@ -2022,7 +2033,7 @@ class Dashboard(QWidget):
                 bad_items += self.not_good_bean_count
                 total_weight += self.current_batch_weight_grams
                 total_foreign_objects += self.batch_foreign_objects
-                total_value += self.total_value
+                total_value += self.current_batch_total_price
         else:
             batch_count = sum(
                 record.get(
@@ -2047,7 +2058,7 @@ class Dashboard(QWidget):
                 for record in filtered_batches
             )
             total_value = sum(
-                float(record["total_value"])
+                float(record["total_price"])
                 for record in filtered_batches
             )
             bad_items = total_items - good_items

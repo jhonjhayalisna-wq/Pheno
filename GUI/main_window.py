@@ -394,6 +394,9 @@ class MainWindow(QMainWindow):
         self.pricing_page.pricing_summary_updated.connect(
             self.bean_data_sheet_page.update_pricing_summary
         )
+        self.pricing_page.total_price_updated.connect(
+            self.dashboard_page.update_current_batch_total_price
+        )
         self.pricing_page.moisture_grade_scores_updated.connect(
             self.bean_data_sheet_page.set_moisture_grade_scores
         )

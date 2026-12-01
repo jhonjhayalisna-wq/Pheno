@@ -72,10 +72,11 @@ class BatchHistoryPage(QWidget):
         "GOOD BEAN\nWEIGHT",
         "GOOD",
         "BAD",
-        "FOREIGN",
+        "MOISTURE\nCLASS",
         "PNS GRADE",
-        "MOISTURE\nCLASSIFICATION",
+        "TOTAL\nPRICE",
     )
+    MOISTURE_CLASS_COLUMN = 5
 
     def __init__(self):
         super().__init__()
@@ -140,7 +141,7 @@ class BatchHistoryPage(QWidget):
             for column_index, value in enumerate(values):
                 display_value = (
                     moisture_content_classification(value)
-                    if column_index == len(self.COLUMNS) - 1
+                    if column_index == self.MOISTURE_CLASS_COLUMN
                     else str(value)
                 )
                 item = QTableWidgetItem(display_value)

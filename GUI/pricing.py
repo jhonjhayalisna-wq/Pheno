@@ -60,6 +60,7 @@ class PricingSettingsPage(QWidget):
     calibration_continue_requested = Signal()
     calibration_mass_requested = Signal(str)
     pricing_summary_updated = Signal(str, str, str)
+    total_price_updated = Signal(object)
     moisture_grade_scores_updated = Signal(object)
 
     def __init__(
@@ -70,6 +71,7 @@ class PricingSettingsPage(QWidget):
         self.setObjectName("pricing_settings_page")
         self.permission_check = permission_check
         self.total_price_unlocked: bool = False
+        self.current_total_price: Decimal | None = None
         self.current_moisture_percent: float | Decimal | str | None = None
         self.current_moisture_grade: str = ""
         self.current_pns_grade: str = ""
@@ -629,6 +631,7 @@ class PricingSettingsPage(QWidget):
         if self.permission_check is not None and not self.permission_check():
             return
 
+        self.current_total_price = None
         moisture_score = self._score_value(self.moisture_score_input)
         pns_score = self._score_value(self.pns_score_input)
         base_price = self._entered_value(self.base_price_input)
@@ -667,6 +670,7 @@ class PricingSettingsPage(QWidget):
         elif result["total_price"] is None:
             self._set_total_price_text("₱ —")
         else:
+            self.current_total_price = result["total_price"]
             self._set_total_price_text(f"₱ {result['total_price']:,.2f}")
         self._emit_pricing_summary()
 
@@ -676,6 +680,7 @@ class PricingSettingsPage(QWidget):
             self.moisture_score_input.text().strip(),
             self.total_price_result.text().strip(),
         )
+        self.total_price_updated.emit(self.current_total_price)
 
     def _save_inputs(self) -> None:
         if self.save_inputs_button.property("saved"):

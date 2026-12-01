@@ -173,6 +173,7 @@ class BeanDataSheetPage(QWidget):
             "nir_classification": None,
             "nir_confidence": None,
         }
+        self.batch_total_prices: dict[int, str] = {}
         self.live_camera_widget: QWidget | None = None
         self.nir_reader = AS7265XReader()
         self._setup_ui()
@@ -235,7 +236,7 @@ class BeanDataSheetPage(QWidget):
             (
                 2,
                 1,
-                "MOISTURE CLASSIFICATION",
+                "MOISTURE CLASS",
                 "moisture_classification_value",
             ),
         )
@@ -1027,9 +1028,16 @@ class BeanDataSheetPage(QWidget):
             "" if moisture_value in ("", "-", "—") else moisture_value
         )
         price = total_price.strip()
-        self.actual_total_price_value.setText(
+        display_price = (
             "" if price in ("", "-", "—", "₱ -", "₱ —") else price
         )
+        self.actual_total_price_value.setText(display_price)
+        batch_number = int(
+            _to_float(self.batch_snapshot.get("batch_number")) or 0
+        )
+        if batch_number > 0:
+            self.batch_total_prices[batch_number] = display_price
+            self.batch_history_updated.emit(self._pns_sample_rows())
 
     @staticmethod
     def _create_summary_card(
@@ -1564,9 +1572,9 @@ class BeanDataSheetPage(QWidget):
                     self._format_weight(weight),
                     counts["GOOD"],
                     bad_count,
-                    counts["FOREIGN"],
-                    pns_result["grade"] if pns_result else "",
                     "" if average_moisture is None else f"{average_moisture:.2f}",
+                    pns_result["grade"] if pns_result else "",
+                    self.batch_total_prices.get(batch_number, ""),
                 )
             )
         return rows

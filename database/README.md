@@ -11,7 +11,8 @@ failures are logged and do not stop sample processing.
 2. Open `http://localhost/phpmyadmin`.
 3. Select **Import**, choose `database/schema.sql`, then select **Import**.
    The script creates the `phenocoater` database and its tables if they do not
-   already exist. It does not erase existing records.
+   already exist. It also renames the legacy per-batch `total_value` column to
+   `total_price` without erasing its saved prices.
 
 ## 2. Configure the application
 
@@ -40,7 +41,8 @@ If XAMPP is configured on another port, set `PHENOCOATER_DB_PORT` accordingly.
 ## Stored records
 
 - `batches`: batch number, state, total/good weight, counts, moisture summary,
-  and value.
+  and the final `total_price` for each batch. The Dashboard's TOTAL VALUE is
+  the sum of those batch prices for the selected date range.
 - `beans`: one unique external bean identifier per batch.
 - `camera_classifications`, `nir_results`, and `moisture_results`: the saved
   classification or prediction and the model path used.

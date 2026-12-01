@@ -149,6 +149,64 @@ class DatabaseRepositoryTests(unittest.TestCase):
             connection.fake_cursor.statements,
         )
 
+    def test_finalize_batch_persists_total_price(self):
+        repository = database_repository.DatabaseRepository()
+
+        class FakeCursor:
+            rowcount = 1
+
+            def __init__(self):
+                self.statements = []
+
+            def execute(self, query, parameters=None):
+                self.statements.append((query, parameters))
+
+            def fetchone(self):
+                return None
+
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def __enter__(self):
+                self.fake_cursor = FakeCursor()
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def cursor(self):
+                return self.fake_cursor
+
+            def commit(self):
+                pass
+
+        connection = FakeConnection()
+        with patch.object(repository, "connection", return_value=connection):
+            finalized = repository.finalize_batch(
+                batch_id=42,
+                item_count=1,
+                good_count=1,
+                bad_count=0,
+                foreign_count=0,
+                weight_grams=100.0,
+                good_weight_grams=100.0,
+                average_moisture=None,
+                total_price=12.34,
+                pns_item_count=1,
+                pns_grade="A",
+                pns_score=100,
+            )
+
+        update, parameters = next(
+            statement
+            for statement in connection.fake_cursor.statements
+            if "UPDATE batches" in statement[0]
+        )
+        self.assertTrue(finalized)
+        self.assertIn("total_price = %s", update)
+        self.assertEqual(parameters[-2], 12.34)
+
     def test_batch_totals_are_aggregated_from_database_values(self):
         repository = database_repository.DatabaseRepository()
         queries = []
@@ -188,6 +246,7 @@ class DatabaseRepositoryTests(unittest.TestCase):
             totals = repository.get_batch_totals()
 
         self.assertIn("b.item_count > 0", queries[0])
+        self.assertIn("COALESCE(SUM(b.total_price), 0)", queries[0])
         self.assertEqual(
             totals,
             {
@@ -207,6 +266,20 @@ class DatabaseRepositoryTests(unittest.TestCase):
             },
         )
 
+    def test_batch_schema_migrates_total_value_to_total_price(self):
+        schema_path = Path(__file__).parents[1] / "database" / "schema.sql"
+        schema = schema_path.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "ALTER TABLE batches CHANGE COLUMN total_value total_price",
+            schema,
+        )
+        self.assertIn(
+            "total_price DECIMAL(14, 2) NOT NULL DEFAULT 0",
+            schema,
+        )
+        self.assertNotIn("  total_value DECIMAL", schema)
+
     def test_batch_history_rows_return_moisture_instead_of_pns_score(self):
         repository = database_repository.DatabaseRepository()
         with patch.object(
@@ -220,6 +293,7 @@ class DatabaseRepositoryTests(unittest.TestCase):
                     "good_bean_count": 2,
                     "bad_bean_count": 1,
                     "foreign_object_count": 0,
+                    "total_price": 123.45,
                     "pns_grade": "A",
                     "pns_score": 95,
                     "average_moisture_percent": 0.0,
@@ -228,7 +302,9 @@ class DatabaseRepositoryTests(unittest.TestCase):
         ):
             rows = repository.get_batch_history_rows()
 
-        self.assertEqual(rows[0][-2:], ("A", "0.0"))
+        self.assertEqual(rows[0][5], "0.0")
+        self.assertEqual(rows[0][6], "A")
+        self.assertEqual(rows[0][7], "₱ 123.45")
 
 
 if __name__ == "__main__":

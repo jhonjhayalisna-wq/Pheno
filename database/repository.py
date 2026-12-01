@@ -637,7 +637,7 @@ class DatabaseRepository:
         weight_grams: float,
         good_weight_grams: float,
         average_moisture: float | None,
-        total_value: float,
+        total_price: float,
         pns_item_count: int,
         pns_grade: str,
         pns_score: int | None,
@@ -679,7 +679,7 @@ class DatabaseRepository:
                             bad_bean_count = %s,
                             foreign_object_count = %s,
                             average_moisture_percent = %s,
-                            total_value = %s
+                            total_price = %s
                         WHERE batch_id = %s
                         """,
                         (
@@ -694,7 +694,7 @@ class DatabaseRepository:
                                 if stored_average_moisture is not None
                                 else None
                             ),
-                            round(total_value, 2),
+                            round(total_price, 2),
                             batch_id,
                         ),
                     )
@@ -794,7 +794,7 @@ class DatabaseRepository:
                                b.total_weight_grams, b.good_weight_grams,
                                b.item_count, b.good_bean_count,
                                b.bad_bean_count, b.foreign_object_count,
-                               b.average_moisture_percent, b.total_value,
+                               b.average_moisture_percent, b.total_price,
                                g.pns_grade, g.pns_score,
                                p.base_price_per_kg
                         FROM batches AS b
@@ -858,7 +858,7 @@ class DatabaseRepository:
                                COALESCE(SUM(b.bad_bean_count), 0),
                                COALESCE(SUM(b.foreign_object_count), 0),
                                COALESCE(SUM(b.total_weight_grams), 0),
-                               COALESCE(SUM(b.total_value), 0)
+                               COALESCE(SUM(b.total_price), 0)
                         FROM batches AS b
                         WHERE {" AND ".join(conditions)}
                         """,
@@ -930,13 +930,13 @@ class DatabaseRepository:
                 f"{float(row.get('good_weight_grams') or 0):,.2f}",
                 str(int(row.get("good_bean_count") or 0)),
                 str(int(row.get("bad_bean_count") or 0)),
-                str(int(row.get("foreign_object_count") or 0)),
-                str(row.get("pns_grade") or ""),
                 (
                     ""
                     if row.get("average_moisture_percent") is None
                     else str(row["average_moisture_percent"])
                 ),
+                str(row.get("pns_grade") or ""),
+                f"₱ {float(row.get('total_price') or 0):,.2f}",
             )
             for row in rows
         ]

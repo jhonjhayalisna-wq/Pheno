@@ -18,11 +18,41 @@ CREATE TABLE IF NOT EXISTS batches (
   bad_bean_count INT UNSIGNED NOT NULL DEFAULT 0,
   foreign_object_count INT UNSIGNED NOT NULL DEFAULT 0,
   average_moisture_percent DECIMAL(7, 3) NULL,
-  total_value DECIMAL(14, 2) NOT NULL DEFAULT 0,
+  total_price DECIMAL(14, 2) NOT NULL DEFAULT 0,
   PRIMARY KEY (batch_id),
   KEY idx_batches_status_started (status, started_at),
   KEY idx_batches_number_started (batch_number, started_at)
 ) ENGINE=InnoDB;
+
+-- Preserve saved per-batch prices when upgrading the former total_value field.
+SET @batch_total_price_exists = (
+  SELECT COUNT(*)
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'batches'
+    AND column_name = 'total_price'
+);
+SET @batch_legacy_total_value_exists = (
+  SELECT COUNT(*)
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'batches'
+    AND column_name = 'total_value'
+);
+SET @batch_total_price_migration_sql =
+  IF(
+    @batch_total_price_exists = 0,
+    IF(
+      @batch_legacy_total_value_exists = 1,
+      'ALTER TABLE batches CHANGE COLUMN total_value total_price DECIMAL(14, 2) NOT NULL DEFAULT 0',
+      'ALTER TABLE batches ADD COLUMN total_price DECIMAL(14, 2) NOT NULL DEFAULT 0'
+    ),
+    'SELECT 1'
+  );
+PREPARE batch_total_price_migration_stmt
+  FROM @batch_total_price_migration_sql;
+EXECUTE batch_total_price_migration_stmt;
+DEALLOCATE PREPARE batch_total_price_migration_stmt;
 
 -- Normalize existing batch numbers in database creation order.
 UPDATE batches AS b

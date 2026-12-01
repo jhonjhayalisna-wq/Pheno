@@ -7,6 +7,7 @@ import threading
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from datetime import date, datetime
+from decimal import Decimal
 import tempfile
 import unittest
 from pathlib import Path
@@ -1470,6 +1471,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_all_batch_totals_display_good_and_bad_bean_counts(self):
         dashboard = Dashboard()
+        dashboard.database = SimpleNamespace(enabled=False)
         empty_defects = {key: 0 for key in dashboard.defect_counts}
         dashboard.completed_batches = [
             {
@@ -1480,7 +1482,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "foreign_objects": 2,
                 "pns_score": 80,
                 "moisture": None,
-                "total_value": 0.0,
+                "total_price": 25.0,
                 "pns_grade": "A",
                 "grade_counts": {"A": 4, "B": 3, "C": 0},
                 "defect_counts": dict(empty_defects),
@@ -1493,7 +1495,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "foreign_objects": 1,
                 "pns_score": 80,
                 "moisture": None,
-                "total_value": 0.0,
+                "total_price": 40.0,
                 "pns_grade": "A",
                 "grade_counts": {"A": 3, "B": 2, "C": 0},
                 "defect_counts": dict(empty_defects),
@@ -1516,6 +1518,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             "TOTAL VALUE",
         )
         self.assertEqual(dashboard.total_good_bean_value.text(), "7")
+        self.assertEqual(dashboard.total_value_value.text(), "₱ 65.00")
         self.assertEqual(
             [
                 card.findChild(QLabel, "card_title").text()
@@ -1616,6 +1619,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
     def test_all_batch_totals_period_buttons_filter_completed_batches(self):
         dashboard = Dashboard()
         self.addCleanup(dashboard.close)
+        dashboard.database = SimpleNamespace(enabled=False)
 
         def batch(
             completed_at: datetime,
@@ -1635,7 +1639,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "good_count": good_count,
                 "weight": weight,
                 "foreign_objects": foreign_objects,
-                "total_value": 0.0,
+                "total_price": 0.0,
                 "pns_grade": pns_grade,
                 "grade_counts": {
                     "A": good_count,
@@ -1731,6 +1735,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
     def test_all_batches_include_live_data_and_keep_completed_history(self):
         dashboard = Dashboard()
         self.addCleanup(dashboard.close)
+        dashboard.database = SimpleNamespace(
+            enabled=False,
+            create_batch=lambda: None,
+        )
         history_defects = {
             key: 0 for key in dashboard.defect_counts
         }
@@ -1741,7 +1749,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             "good_count": 3,
             "weight": 100.0,
             "foreign_objects": 1,
-            "total_value": 20.0,
+            "total_price": 20.0,
             "pns_grade": "A",
             "grade_counts": {"A": 3, "B": 1, "C": 0},
             "defect_counts": history_defects,
@@ -1754,7 +1762,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.defect_counts = {
             key: 4 for key in dashboard.defect_counts
         }
-        dashboard.total_value = 500.0
+        dashboard.current_batch_total_price = 500.0
         dashboard.start_camera = lambda: None
         dashboard.stop_camera = lambda: None
         dashboard.arduino_serial = SimpleNamespace(
@@ -1771,7 +1779,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(dashboard.batch_foreign_objects, 0)
         self.assertEqual(dashboard.grade_counts, {"A": 0, "B": 0, "C": 0})
         self.assertEqual(set(dashboard.defect_counts.values()), {0})
-        self.assertEqual(dashboard.total_value, 0.0)
+        self.assertEqual(dashboard.current_batch_total_price, 0.0)
         self.assertIs(dashboard.completed_batches[0], completed_batch)
         self.assertEqual(dashboard.batches_processed_value.text(), "1")
         self.assertEqual(dashboard.total_weight_value.text(), "100.00")
@@ -2909,6 +2917,14 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.addCleanup(window.close)
         bean_data_page = window.bean_data_sheet_page
         pricing_page = window.pricing_page
+        dashboard = window.dashboard_page
+        finalized_batches = []
+        dashboard.database = SimpleNamespace(
+            enabled=False,
+            finalize_batch=lambda **values: finalized_batches.append(values),
+        )
+        dashboard.database_batch_id = 42
+        dashboard.system_running = True
         pricing_page.base_price_input.setText("200")
         pricing_page.moisture_effect_slider.setValue(50)
         moisture_scores = {"A": "100", "B": "80", "C": "60"}
@@ -2958,6 +2974,54 @@ class HardwareCompatibilityTests(unittest.TestCase):
                     pricing_page.total_price_result.text(),
                     expected_price,
                 )
+                self.assertEqual(
+                    bean_data_page.actual_total_price_value.text(),
+                    expected_price,
+                )
+                self.assertEqual(
+                    dashboard.total_value_value.text(),
+                    expected_price,
+                )
+                self.assertEqual(
+                    dashboard.current_batch_total_price,
+                    float(expected_price.replace("₱ ", "").replace(",", "")),
+                )
+                self.assertEqual(
+                    bean_data_page._pns_sample_rows()[0][7],
+                    expected_price,
+                )
+                self.assertEqual(finalized_batches, [])
+
+        dashboard.system_running = False
+        dashboard._finalize_batch_totals()
+        self.assertEqual(len(finalized_batches), 1)
+        self.assertEqual(finalized_batches[0]["total_price"], 8000.0)
+
+    def test_batch_total_price_is_saved_only_when_batch_is_finalized(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        finalized_batches = []
+        dashboard.database = SimpleNamespace(
+            enabled=False,
+            finalize_batch=lambda **values: finalized_batches.append(values),
+        )
+        dashboard.database_batch_id = 42
+        dashboard.total_bean_count = 1
+        dashboard.good_bean_count = 1
+        dashboard.nir_confirmed_good_bean_count = 1
+        dashboard.current_batch_weight_grams = 100.0
+        dashboard.good_batch_weight_grams = 100.0
+        dashboard.system_running = True
+
+        dashboard.update_current_batch_total_price(Decimal("12.34"))
+
+        self.assertEqual(finalized_batches, [])
+        self.assertEqual(dashboard.total_value_value.text(), "₱ 12.34")
+        dashboard.system_running = False
+        dashboard._finalize_batch_totals()
+
+        self.assertEqual(len(finalized_batches), 1)
+        self.assertEqual(finalized_batches[0]["total_price"], 12.34)
 
     def test_grade_scores_are_user_entered_and_drive_pricing(self):
         page = PricingSettingsPage()
@@ -3804,7 +3868,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertIn("BATCH WEIGHT", summary_titles)
         self.assertNotIn("TOTAL WEIGHT", summary_titles)
         self.assertIn(
-            "MOISTURE CLASSIFICATION",
+            "MOISTURE CLASS",
             summary_titles,
         )
         self.assertEqual(page.moisture_classification_value.text(), "IDEAL")
@@ -4288,7 +4352,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(page.pns_grade_value.text(), "A")
         self.assertEqual(history_rows[0][0], "0001")
         self.assertEqual(history_rows[0][6], "A")
-        self.assertEqual(history_rows[0][7], "Not specified")
+        self.assertEqual(history_rows[0][5], "")
 
         page.update_dashboard_metrics(
             {
@@ -4868,7 +4932,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
         row = page._pns_sample_rows()[0]
         self.assertEqual(row[6], "C")
-        self.assertEqual(row[7], "6.25")
+        self.assertEqual(row[5], "6.25")
         page.deleteLater()
 
     def test_pns_grade_rejects_invalid_count_or_weight(self):
@@ -4929,19 +4993,23 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_batch_history_prefers_persisted_rows_without_duplicates(self):
         page = BatchHistoryPage()
-        page.update_rows((("0001", "3", "2.00", "2", "1", "1", "", "7.6"),))
+        page.update_rows(
+            (("0001", "3", "2.00", "2", "1", "7.6", "", "₱ 5.00"),)
+        )
         page.set_persisted_rows(
-            (("0001", "4", "3.00", "2", "1", "1", "", "6.25"),)
+            (("0001", "4", "3.00", "2", "1", "6.25", "", "₱ 7.50"),)
         )
 
         self.assertEqual(page.data_table.rowCount(), 1)
         self.assertEqual(page.COLUMNS[0], "BATCH ID")
+        self.assertEqual(page.COLUMNS[5], "MOISTURE\nCLASS")
         self.assertEqual(
-            page.COLUMNS[-1],
-            "MOISTURE\nCLASSIFICATION",
+            page.COLUMNS[7],
+            "TOTAL\nPRICE",
         )
         self.assertEqual(page.data_table.item(0, 1).text(), "4")
-        self.assertEqual(page.data_table.item(0, 7).text(), "IDEAL")
+        self.assertEqual(page.data_table.item(0, 5).text(), "IDEAL")
+        self.assertEqual(page.data_table.item(0, 7).text(), "₱ 7.50")
         for column in range(page.data_table.columnCount()):
             self.assertEqual(
                 page.data_table.item(0, column).textAlignment(),
