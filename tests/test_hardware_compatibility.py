@@ -805,6 +805,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard = FakeDashboard()
         page = ResultsPage(dashboard)
 
+        title = page.findChild(QLabel, "page_title")
+        self.assertEqual(title.font().pixelSize(), 42)
         self.assertFalse(page.primary_button.isEnabled())
         self.assertEqual(
             page.wizard_status_label.text(),
