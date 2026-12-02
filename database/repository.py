@@ -71,6 +71,29 @@ class DatabaseRepository:
             )
         return self._pool.get_connection()
 
+    def check_connection(self) -> bool:
+        if not self.enabled:
+            return False
+
+        try:
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                try:
+                    cursor.execute("SELECT 1")
+                    if cursor.fetchone() is None:
+                        raise RuntimeError(
+                            "The database connectivity check returned no result."
+                        )
+                finally:
+                    self._close_cursor(cursor)
+            self._clear_error()
+            return True
+        except Exception as exc:
+            self._record_error(
+                f"Database connectivity check failed: {exc}"
+            )
+            return False
+
     def _record_error(self, message: str) -> None:
         self.error = message
         if message != self._last_reported_error:

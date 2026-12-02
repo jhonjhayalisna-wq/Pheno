@@ -146,6 +146,7 @@ class SystemOverviewPage(QWidget):
             "Arduino Mega",
             "NIR Sensor",
             "Load Cell",
+            "Database",
             "NIR AI Model",
             "Camera AI Model",
         ):
@@ -166,6 +167,19 @@ class SystemOverviewPage(QWidget):
         self.refresh_timer = QTimer(self)
         self.refresh_timer.timeout.connect(self.refresh_status)
         self.refresh_timer.start(500)
+        self.database_refresh_timer = QTimer(self)
+        self.database_refresh_timer.timeout.connect(
+            self.refresh_database_status
+        )
+        self.database_refresh_timer.start(5000)
+        self.refresh_database_status()
+
+    def refresh_database_status(self) -> None:
+        database = getattr(self.dashboard, "database", None)
+        check_connection = getattr(database, "check_connection", None)
+        self._database_connected = (
+            bool(check_connection()) if check_connection is not None else False
+        )
         self.refresh_status()
 
     def refresh_status(self) -> None:
@@ -173,6 +187,7 @@ class SystemOverviewPage(QWidget):
             "Camera": self.dashboard.camera_connected,
             "Arduino Mega": self.dashboard.arduino_connected,
             "NIR Sensor": self.dashboard.nir_connected,
+            "Database": getattr(self, "_database_connected", False),
             "NIR AI Model": getattr(
                 self.dashboard,
                 "nir_classifier",

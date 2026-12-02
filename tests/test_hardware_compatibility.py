@@ -5820,9 +5820,26 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "Arduino Mega",
                 "NIR Sensor",
                 "Load Cell",
+                "Database",
                 "NIR AI Model",
                 "Camera AI Model",
             ],
+        )
+        self.assertEqual(
+            overview.status_values["Database"].text(),
+            "NOT CONNECTED",
+        )
+        dashboard.database = SimpleNamespace(
+            check_connection=lambda: True
+        )
+        overview.refresh_database_status()
+        self.assertEqual(
+            overview.status_values["Database"].text(),
+            "CONNECTED",
+        )
+        self.assertEqual(
+            overview.status_values["Database"].property("connection_state"),
+            "connected",
         )
         self.assertNotIn("Arduino Nano", overview.status_values)
         self.assertEqual(

@@ -77,11 +77,61 @@ class DatabaseRepositoryTests(unittest.TestCase):
         repository.set_error_handler(reported_errors.append)
 
         self.assertFalse(repository.enabled)
+        self.assertFalse(repository.check_connection())
         self.assertIsNone(repository.create_batch())
         self.assertFalse(repository.save_weight_reading(1, 200.0))
         self.assertIsNone(repository.save_bean(1, "202611290001"))
         self.assertEqual(repository.get_batches(), [])
         self.assertTrue(reported_errors)
+
+    def test_connection_check_reports_success_and_failure(self):
+        repository = database_repository.DatabaseRepository()
+
+        class FakeCursor:
+            def __init__(self, result):
+                self.result = result
+                self.query = None
+
+            def execute(self, query):
+                self.query = query
+
+            def fetchone(self):
+                return self.result
+
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def __init__(self, result):
+                self.fake_cursor = FakeCursor(result)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def cursor(self):
+                return self.fake_cursor
+
+        repository._pool = object()
+        connection = FakeConnection((1,))
+        with patch.object(
+            repository,
+            "connection",
+            return_value=connection,
+        ):
+            self.assertTrue(repository.check_connection())
+        self.assertEqual(connection.fake_cursor.query, "SELECT 1")
+        self.assertEqual(repository.error, "")
+
+        with patch.object(
+            repository,
+            "connection",
+            side_effect=OSError("database unavailable"),
+        ):
+            self.assertFalse(repository.check_connection())
+        self.assertIn("database unavailable", repository.error)
 
     def test_invalid_spectrum_shape_is_reported_without_connecting(self):
         repository = database_repository.DatabaseRepository()
@@ -449,6 +499,21 @@ class DatabaseRepositoryTests(unittest.TestCase):
         schema_path = Path(__file__).parents[1] / "database" / "schema.sql"
         schema = schema_path.read_text(encoding="utf-8")
 
+        self.assertTrue(schema.startswith("-- PhenoCoater MySQL/MariaDB schema."))
+        for table in (
+            "batches",
+            "beans",
+            "camera_classifications",
+            "nir_results",
+            "moisture_results",
+            "nir_scans",
+            "sorting_results",
+            "weight_readings",
+            "batch_grades",
+            "pricing_snapshots",
+            "system_events",
+        ):
+            self.assertIn(f"CREATE TABLE IF NOT EXISTS {table}", schema)
         self.assertIn(
             "ALTER TABLE batches CHANGE COLUMN total_value total_price",
             schema,
