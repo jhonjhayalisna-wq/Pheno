@@ -16,6 +16,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QDoubleValidator,
+    QKeyEvent,
     QPainter,
     QPen,
     QPixmap,
@@ -23,6 +24,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QDialog,
     QDoubleSpinBox,
     QFrame,
     QGraphicsOpacityEffect,
@@ -84,6 +86,7 @@ class PricingSettingsPage(QWidget):
         self._save_toast_fade_in: QPropertyAnimation | None = None
         self._save_toast_fade_out: QPropertyAnimation | None = None
         self._save_toast_timer: QTimer | None = None
+        self._pricing_warning_active = False
         self._setup_ui()
         self._update_calculation()
 
@@ -97,7 +100,211 @@ class PricingSettingsPage(QWidget):
             and event.type() == QEvent.Type.Resize
         ):
             self._position_save_toast()
+        is_pricing_field = (
+            isinstance(watched, QLineEdit)
+            and watched in self._pricing_validation_fields
+        )
+        should_validate = event.type() == QEvent.Type.FocusOut or (
+            event.type() == QEvent.Type.KeyPress
+            and isinstance(event, QKeyEvent)
+            and event.key()
+            in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        )
+        if is_pricing_field and should_validate:
+            QTimer.singleShot(
+                0,
+                lambda field=watched: self._validate_pricing_field(field),
+            )
         return super().eventFilter(watched, event)
+
+    def _register_pricing_validation_fields(self) -> None:
+        self._pricing_validation_fields: dict[
+            QLineEdit,
+            tuple[str, float, str | None, str | None],
+        ] = {
+            self.base_price_input: (
+                "Base price",
+                1_000_000_000,
+                None,
+                None,
+            ),
+        }
+        for score_type, grade_inputs in (
+            ("Moisture score", self.moisture_grade_score_inputs),
+            ("PNS score", self.pns_grade_score_inputs),
+        ):
+            for grade in ("B", "C"):
+                field = grade_inputs[grade]
+                self._pricing_validation_fields[field] = (
+                    f"{score_type} for Grade {grade}",
+                    100,
+                    score_type,
+                    grade,
+                )
+        for field in self._pricing_validation_fields:
+            field.installEventFilter(self)
+
+    def _validate_pricing_field(self, field: QLineEdit) -> None:
+        field_data = self._pricing_validation_fields.get(field)
+        if field_data is None:
+            return
+        label, maximum, score_type, grade = field_data
+        text = field.text().strip()
+        if not text:
+            self._show_pricing_warning(
+                "Required pricing value",
+                f"{label} is required. Enter a value before saving.",
+            )
+            return
+
+        if not field.hasAcceptableInput():
+            limit = "1,000,000,000" if score_type is None else "100"
+            self._show_pricing_warning(
+                "Invalid pricing value",
+                f"{label} must be a number from 0 to {limit}, "
+                "with no more than 2 decimal places.",
+            )
+            return
+
+        value = self._entered_value(field)
+        if value is None or value > maximum:
+            limit = "1,000,000,000" if score_type is None else "100"
+            self._show_pricing_warning(
+                "Invalid pricing value",
+                f"{label} must be a number from 0 to {limit}, "
+                "with no more than 2 decimal places.",
+            )
+            return
+
+        if score_type is None or grade not in ("B", "C"):
+            return
+        grade_inputs = (
+            self.moisture_grade_score_inputs
+            if score_type == "Moisture score"
+            else self.pns_grade_score_inputs
+        )
+        grade_b_score = self._entered_value(grade_inputs["B"])
+        grade_c_score = self._entered_value(grade_inputs["C"])
+        if (
+            grade_b_score is not None
+            and grade_c_score is not None
+            and grade_c_score > grade_b_score
+        ):
+            self._show_pricing_warning(
+                f"Invalid {score_type} order",
+                f"{score_type} for Grade C cannot be greater than "
+                f"Grade B. Grade B is {grade_b_score:g} and Grade C is "
+                f"{grade_c_score:g}.",
+            )
+
+    def _show_pricing_warning(self, title: str, message: str) -> None:
+        if self._pricing_warning_active:
+            return
+        self._pricing_warning_active = True
+        dialog = QDialog(self)
+        try:
+            dialog.setObjectName("pricing_rule_warning_dialog")
+            dialog.setWindowTitle(title.upper())
+            dialog.setWindowFlags(
+                Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint
+            )
+            dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+            dialog.setAttribute(
+                Qt.WidgetAttribute.WA_TranslucentBackground,
+                False,
+            )
+            dialog.setFixedWidth(420)
+            dialog.setStyleSheet(
+                apply_cocoa_gold_colors("""
+                QDialog#pricing_rule_warning_dialog {
+                    background-color: $header;
+                    border: none;
+                    font-family: "Segoe UI";
+                }
+                QFrame#pricing_rule_warning_card {
+                    background-color: $card_solid;
+                    border: 1px solid $header_border;
+                    border-radius: 14px;
+                }
+                QLabel#pricing_rule_warning_icon {
+                    background-color: $header;
+                    border: 1px solid $header_border;
+                    border-radius: 20px;
+                    color: $gold;
+                    font-size: 22px;
+                    font-weight: 700;
+                }
+                QLabel#pricing_rule_warning_message {
+                    background: transparent;
+                    color: $text;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+                QPushButton#pricing_rule_warning_ok_button {
+                    min-width: 88px;
+                    min-height: 38px;
+                    background-color: $gold;
+                    border: 1px solid $gold;
+                    border-radius: 7px;
+                    color: $dark_text;
+                    font-size: 13px;
+                    font-weight: 700;
+                    padding: 0 16px;
+                    text-align: center;
+                }
+                QPushButton#pricing_rule_warning_ok_button:hover {
+                    background-color: $gold_light;
+                    border-color: $gold;
+                }
+                QPushButton#pricing_rule_warning_ok_button:pressed {
+                    background-color: $gold;
+                    border-color: $gold;
+                }
+                """)
+            )
+            layout = QVBoxLayout(dialog)
+            layout.setContentsMargins(0, 0, 0, 0)
+            card = QFrame(dialog)
+            card.setObjectName("pricing_rule_warning_card")
+            card.setFrameShape(QFrame.Shape.NoFrame)
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(26, 24, 26, 22)
+            card_layout.setSpacing(22)
+            layout.addWidget(card)
+
+            message_row = QHBoxLayout()
+            message_row.setSpacing(16)
+            icon = QLabel("!")
+            icon.setObjectName("pricing_rule_warning_icon")
+            icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon.setFixedSize(40, 40)
+            icon.setAccessibleName("Attention")
+            message_label = QLabel(message.upper())
+            message_label.setObjectName("pricing_rule_warning_message")
+            message_label.setWordWrap(True)
+            message_row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
+            message_row.addWidget(message_label, 1)
+            card_layout.addLayout(message_row)
+
+            buttons = QHBoxLayout()
+            buttons.addStretch()
+            ok_button = QPushButton("OK")
+            ok_button.setObjectName("pricing_rule_warning_ok_button")
+            buttons.addWidget(ok_button)
+            card_layout.addLayout(buttons)
+            ok_button.clicked.connect(dialog.accept)
+
+            dialog.adjustSize()
+            screen = dialog.screen()
+            if screen is not None:
+                geometry = screen.availableGeometry()
+                dialog.move(
+                    geometry.center().x() - dialog.width() // 2,
+                    geometry.center().y() - dialog.height() // 2,
+                )
+            dialog.exec()
+        finally:
+            self._pricing_warning_active = False
 
     def _align_total_card_height(self) -> None:
         total_card = self.total_price_result.parentWidget()
@@ -404,6 +611,7 @@ class PricingSettingsPage(QWidget):
         self.pns_score_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.pns_score_input.setReadOnly(True)
         self.moisture_score_input.textChanged.connect(self._inputs_changed)
+        self._register_pricing_validation_fields()
         self.pns_grade_label = QLabel("")
         self.pns_grade_label.setObjectName("pricing_pns_grade")
 

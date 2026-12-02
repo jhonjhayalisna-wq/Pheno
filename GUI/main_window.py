@@ -113,17 +113,17 @@ class MainWindow(QMainWindow):
             Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint
         )
         dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         dialog.setFixedWidth(420)
         dialog.setStyleSheet(
             apply_cocoa_gold_colors("""
             QDialog#pricing_inputs_required_dialog {
-                background-color: transparent;
+                background-color: $header;
                 border: none;
                 font-family: "Segoe UI";
             }
             QFrame#pricing_inputs_required_card {
-                background-color: $card;
+                background-color: $card_solid;
                 border: 1px solid $header_border;
                 border-radius: 14px;
             }

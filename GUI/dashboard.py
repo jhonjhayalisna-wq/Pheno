@@ -88,7 +88,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QMediaDevices
 from .animated_button import AnimatedButton
-from .styles import COCOA_GOLD_COLORS
+from .styles import apply_cocoa_gold_colors, COCOA_GOLD_COLORS
 from .nir_classifier import (
     NIRClassifier,
     NIRMoisturePredictor,
@@ -484,7 +484,7 @@ class Dashboard(QWidget):
     ) -> QPushButton:
         option = QPushButton(parent)
         option.setObjectName("dashboard_defect_batch_option")
-        option.setFixedHeight(32)
+        option.setFixedHeight(44)
         option.setAccessibleName(accessible_name)
         row = QHBoxLayout(option)
         row.setContentsMargins(8, 0, 8, 0)
@@ -517,25 +517,27 @@ class Dashboard(QWidget):
         return option
 
     def _set_defect_batch_popup_style(self) -> None:
-        self.defect_batch_popup.setStyleSheet("""
+        self.defect_batch_popup.setStyleSheet(
+            apply_cocoa_gold_colors("""
             QFrame#dashboard_defect_batch_popup {
-                background-color: #2b1a10;
-                border: 1px solid rgba(224, 165, 38, 0.5);
-                border-radius: 12px;
+                background-color: $card_solid;
+                border: 1px solid $header_border;
+                border-radius: 14px;
             }
             QScrollArea#dashboard_defect_batch_scroll,
             QWidget#dashboard_defect_batch_viewport,
             QWidget#dashboard_defect_batch_options {
-                background-color: #2b1a10;
-                color: #fdf3e0;
+                background-color: $header;
+                color: $text;
             }
             QPushButton#dashboard_defect_batch_option {
                 background: transparent;
                 border: none;
                 border-radius: 7px;
-                color: #fdf3e0;
-                font-size: 15px;
-                font-weight: 600;
+                color: $text;
+                font-family: "Segoe UI";
+                font-size: 18px;
+                font-weight: 700;
                 text-align: left;
                 padding: 0;
             }
@@ -543,26 +545,30 @@ class Dashboard(QWidget):
                 background-color: rgba(224, 165, 38, 0.18);
             }
             QPushButton#dashboard_defect_batch_option[selected="true"] {
-                background-color: #e0a526;
+                background-color: $gold;
+                color: $dark_text;
             }
             QLabel#dashboard_defect_batch_label {
                 background: transparent;
-                color: #fdf3e0;
-                font-size: 15px;
+                color: $text;
+                font-family: "Segoe UI";
+                font-size: 18px;
+                font-weight: 700;
+            }
+            QLabel#dashboard_defect_batch_date {
+                background: transparent;
+                color: $gold_text;
+                font-family: "Segoe UI";
+                font-size: 14px;
                 font-weight: 600;
             }
-            QLabel#dashboard_defect_batch_date {
-                background: transparent;
-                color: #ecc98a;
-                font-size: 13px;
-            }
             QPushButton#dashboard_defect_batch_option[selected="true"]
             QLabel#dashboard_defect_batch_label {
-                color: #2a1508;
+                color: $dark_text;
             }
             QPushButton#dashboard_defect_batch_option[selected="true"]
             QLabel#dashboard_defect_batch_date {
-                color: #4a2a10;
+                color: $dark_text;
             }
             QScrollArea#dashboard_defect_batch_scroll {
                 border: none;
@@ -571,10 +577,11 @@ class Dashboard(QWidget):
                 border: none;
             }
             QFrame#dashboard_defect_batch_divider {
-                background-color: rgba(224, 165, 38, 0.3);
+                background-color: $header_border;
                 border: none;
             }
-        """)
+            """)
+        )
 
     @staticmethod
     def _create_defect_filter_icon(color: str) -> QIcon:
@@ -784,20 +791,38 @@ class Dashboard(QWidget):
             return
 
         self.defect_batch_popup.adjustSize()
-        panel_right = self.defect_panel.mapToGlobal(
-            QPoint(
-                self.defect_panel.width()
-                - self.defect_layout.contentsMargins().right(),
-                0,
+        screen = self.screen()
+        if screen is None:
+            panel_right = self.defect_panel.mapToGlobal(
+                QPoint(
+                    self.defect_panel.width()
+                    - self.defect_layout.contentsMargins().right(),
+                    0,
+                )
+            ).x()
+            button_bottom = self.defect_batch_button.mapToGlobal(
+                QPoint(0, self.defect_batch_button.height())
+            ).y()
+            popup_position = QPoint(
+                panel_right - self.defect_batch_popup.width(),
+                button_bottom,
             )
-        ).x()
-        button_bottom = self.defect_batch_button.mapToGlobal(
-            QPoint(0, self.defect_batch_button.height())
-        ).y()
-        self.defect_batch_popup.move(
-            panel_right - self.defect_batch_popup.width(),
-            button_bottom,
-        )
+        else:
+            geometry = screen.availableGeometry()
+            popup_width = self.defect_batch_popup.width()
+            popup_height = self.defect_batch_popup.height()
+            x = geometry.center().x() - popup_width // 2
+            y = geometry.center().y() - popup_height // 2
+            x = max(
+                geometry.left(),
+                min(x, geometry.right() - popup_width + 1),
+            )
+            y = max(
+                geometry.top(),
+                min(y, geometry.bottom() - popup_height + 1),
+            )
+            popup_position = QPoint(x, y)
+        self.defect_batch_popup.move(popup_position)
         self.defect_batch_popup.show()
         self.defect_batch_popup.raise_()
         self._update_defect_batch_button_style()
@@ -3326,8 +3351,8 @@ class Dashboard(QWidget):
             Qt.WidgetAttribute.WA_StyledBackground,
             True,
         )
-        self.defect_batch_popup.setFixedWidth(230)
-        self.defect_batch_popup.setMaximumHeight(250)
+        self.defect_batch_popup.setFixedWidth(340)
+        self.defect_batch_popup.setMaximumHeight(380)
         self.defect_batch_popup.installEventFilter(self)
         popup_layout = QVBoxLayout(self.defect_batch_popup)
         popup_layout.setContentsMargins(6, 6, 6, 6)
@@ -3358,7 +3383,7 @@ class Dashboard(QWidget):
         self.defect_batch_scroll.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        self.defect_batch_scroll.setMaximumHeight(200)
+        self.defect_batch_scroll.setMaximumHeight(310)
         self.defect_batch_scroll.setWidgetResizable(True)
         viewport = self.defect_batch_scroll.viewport()
         viewport.setObjectName("dashboard_defect_batch_viewport")

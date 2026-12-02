@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QBoxLayout,
     QButtonGroup,
     QCheckBox,
+    QDialog,
     QFrame,
     QGraphicsDropShadowEffect,
     QHeaderView,
@@ -53,7 +54,7 @@ class _QualityFilterMenu(QMenu):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("bean_sheet_quality_filter_menu")
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowFlag(Qt.WindowType.Popup, True)
 
@@ -62,28 +63,29 @@ class _QualityFilterMenu(QMenu):
         button = self.parentWidget()
         if not isinstance(button, QToolButton):
             return
-        self._position_below_button(button)
+        self._position_centered(button)
 
-    def _position_below_button(self, button: QToolButton) -> None:
+    def _position_centered(self, button: QToolButton) -> None:
         screen = QGuiApplication.screenAt(
             button.mapToGlobal(QPoint(button.width() // 2, button.height()))
         )
         if screen is None:
             screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return
 
         menu_width = max(self.sizeHint().width(), 540)
         menu_height = max(self.sizeHint().height(), 330)
         geometry = screen.availableGeometry()
-        target = button.mapToGlobal(
-            QPoint(button.width() // 2, button.height() + 8)
+        x = geometry.center().x() - menu_width // 2
+        y = geometry.center().y() - menu_height // 2
+        x = max(
+            geometry.left(),
+            min(x, geometry.right() - menu_width + 1),
         )
-        x = min(
-            max(target.x() - menu_width // 2, geometry.left()),
-            geometry.right() - menu_width,
-        )
-        y = min(
-            max(target.y(), geometry.top()),
-            geometry.bottom() - menu_height,
+        y = max(
+            geometry.top(),
+            min(y, geometry.bottom() - menu_height + 1),
         )
         self.move(x, y)
 
@@ -668,12 +670,12 @@ class BeanDataSheetPage(QWidget):
     def _filter_popup_stylesheet() -> str:
         return apply_cocoa_gold_colors("""
             QMenu#bean_sheet_quality_filter_menu {
-                background: transparent;
+                background-color: $header;
                 margin: 0px;
                 padding: 0px;
             }
             QFrame#bean_sheet_quality_filter_panel {
-                background-color: $card;
+                background-color: $card_solid;
                 border: 1px solid $header_border;
                 border-radius: 14px;
                 padding: 14px;
@@ -884,6 +886,14 @@ class BeanDataSheetPage(QWidget):
                 f"{title} {category} filter"
             )
             checkbox.toggled.connect(self._refresh_quality_filter)
+            checkbox.clicked.connect(
+                lambda checked, checkbox=checkbox: (
+                    self._on_quality_filter_category_clicked(
+                        checkbox,
+                        checked,
+                    )
+                )
+            )
             self._quality_filter_checkboxes.append(checkbox)
             group_checkboxes.append(checkbox)
             group_layout.addWidget(checkbox)
@@ -899,6 +909,135 @@ class BeanDataSheetPage(QWidget):
         if checked:
             self._apply_quality_filter_group_state()
             self._refresh_quality_filter()
+
+    def _on_quality_filter_category_clicked(
+        self,
+        checkbox: QCheckBox,
+        checked: bool,
+    ) -> None:
+        if not checked:
+            return
+
+        active_group = self._active_quality_filter_group()
+        checkbox_group = checkbox.property("quality_filter_group")
+        if active_group is None or checkbox_group != active_group:
+            previous_signals_blocked = checkbox.blockSignals(True)
+            checkbox.setChecked(False)
+            checkbox.blockSignals(previous_signals_blocked)
+            self._show_quality_filter_warning()
+            return
+
+        self._refresh_quality_filter()
+
+    def _show_quality_filter_warning(self) -> None:
+        dialog = QDialog(self)
+        dialog.setObjectName("bean_sheet_quality_filter_warning_dialog")
+        dialog.setWindowTitle("Select a filter group first")
+        dialog.setWindowFlags(
+            Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint
+        )
+        dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dialog.setAttribute(
+            Qt.WidgetAttribute.WA_TranslucentBackground,
+            False,
+        )
+        dialog.setFixedWidth(420)
+        dialog.setStyleSheet(
+            apply_cocoa_gold_colors("""
+            QDialog#bean_sheet_quality_filter_warning_dialog {
+                background-color: $header;
+                border: none;
+                font-family: "Segoe UI";
+            }
+            QFrame#bean_sheet_quality_filter_warning_card {
+                background-color: $card_solid;
+                border: 1px solid $header_border;
+                border-radius: 14px;
+            }
+            QLabel#bean_sheet_quality_filter_warning_icon {
+                background-color: $header;
+                border: 1px solid $header_border;
+                border-radius: 20px;
+                color: $gold;
+                font-size: 22px;
+                font-weight: 700;
+            }
+            QLabel#bean_sheet_quality_filter_warning_message {
+                background: transparent;
+                color: $text;
+                font-size: 16px;
+                font-weight: 700;
+            }
+            QPushButton#bean_sheet_quality_filter_warning_ok_button {
+                min-width: 88px;
+                min-height: 38px;
+                background-color: $gold;
+                border: 1px solid $gold;
+                border-radius: 7px;
+                color: $dark_text;
+                font-size: 13px;
+                font-weight: 700;
+                padding: 0 16px;
+                text-align: center;
+            }
+            QPushButton#bean_sheet_quality_filter_warning_ok_button:hover {
+                background-color: $gold_light;
+                border-color: $gold;
+            }
+            QPushButton#bean_sheet_quality_filter_warning_ok_button:pressed {
+                background-color: $gold;
+                border-color: $gold;
+            }
+            """)
+        )
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(0, 0, 0, 0)
+        card = QFrame(dialog)
+        card.setObjectName("bean_sheet_quality_filter_warning_card")
+        card.setFrameShape(QFrame.Shape.NoFrame)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(26, 24, 26, 22)
+        card_layout.setSpacing(22)
+        layout.addWidget(card)
+
+        message_row = QHBoxLayout()
+        message_row.setSpacing(16)
+        icon = QLabel("!")
+        icon.setObjectName("bean_sheet_quality_filter_warning_icon")
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon.setFixedSize(40, 40)
+        icon.setAccessibleName("Attention")
+        message_label = QLabel(
+            "PLEASE SELECT EITHER INTERNAL OR EXTERNAL BEFORE "
+            "SELECTING A CATEGORY."
+        )
+        message_label.setObjectName(
+            "bean_sheet_quality_filter_warning_message"
+        )
+        message_label.setWordWrap(True)
+        message_row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
+        message_row.addWidget(message_label, 1)
+        card_layout.addLayout(message_row)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        ok_button = QPushButton("OK")
+        ok_button.setObjectName(
+            "bean_sheet_quality_filter_warning_ok_button"
+        )
+        buttons.addWidget(ok_button)
+        card_layout.addLayout(buttons)
+        ok_button.clicked.connect(dialog.accept)
+
+        dialog.adjustSize()
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is not None:
+            geometry = screen.availableGeometry()
+            dialog.move(
+                geometry.center().x() - dialog.width() // 2,
+                geometry.center().y() - dialog.height() // 2,
+            )
+        dialog.exec()
 
     def _active_quality_filter_group(self) -> str | None:
         for title, radio in self._quality_filter_group_radios.items():
@@ -933,9 +1072,12 @@ class BeanDataSheetPage(QWidget):
                 radio.style().unpolish(radio)
                 radio.style().polish(radio)
             for checkbox in checkboxes:
-                if is_disabled:
+                checkbox_enabled = (
+                    enabled_group is None or group_name == enabled_group
+                )
+                if not checkbox_enabled:
                     checkbox.setChecked(False)
-                checkbox.setEnabled(not is_disabled)
+                checkbox.setEnabled(checkbox_enabled)
                 checkbox.style().unpolish(checkbox)
                 checkbox.style().polish(checkbox)
 

@@ -17,13 +17,14 @@ from unittest.mock import patch
 from PySide6.QtCore import (
     QObject,
     QPoint,
+    QEvent,
     QEventLoop,
     QSettings,
     QTimer,
     Qt,
     Signal,
 )
-from PySide6.QtGui import QPalette, QPixmap
+from PySide6.QtGui import QFocusEvent, QKeyEvent, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
@@ -247,12 +248,21 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "pricing_inputs_required_dialog",
             )
             self.assertIn(
-                "background-color: rgba(70, 42, 30, 0.62);",
+                "background-color: #3a2318;",
+                dialog.styleSheet(),
+            )
+            self.assertIn(
+                "background-color: #46291e;",
                 dialog.styleSheet(),
             )
             self.assertIn(
                 "border: 1px solid rgba(224, 165, 38, 0.35);",
                 dialog.styleSheet(),
+            )
+            self.assertFalse(
+                dialog.testAttribute(
+                    Qt.WidgetAttribute.WA_TranslucentBackground
+                )
             )
             card = dialog.findChild(QFrame, "pricing_inputs_required_card")
             self.assertIsNotNone(card)
@@ -1712,14 +1722,22 @@ class HardwareCompatibilityTests(unittest.TestCase):
             dashboard.defect_batch_popup.palette()
             .color(QPalette.ColorRole.Window)
             .name(),
-            "#2b1a10",
+            "#46291e",
+        )
+        self.assertIn(
+            "background-color: #e0a526",
+            dashboard.defect_batch_popup.styleSheet(),
+        )
+        self.assertIn(
+            'font-family: "Segoe UI"',
+            dashboard.defect_batch_popup.styleSheet(),
         )
         self.assertEqual(
             dashboard.defect_batch_scroll.viewport()
             .palette()
             .color(QPalette.ColorRole.Window)
             .name(),
-            "#2b1a10",
+            "#3a2318",
         )
         batch_name = batch_option.findChild(
             QLabel,
@@ -1733,12 +1751,15 @@ class HardwareCompatibilityTests(unittest.TestCase):
             batch_name.palette().color(QPalette.ColorRole.WindowText).name(),
             "#fdf3e0",
         )
-        self.assertEqual(batch_name.font().pixelSize(), 15)
+        self.assertEqual(batch_name.font().family(), "Segoe UI")
+        self.assertEqual(batch_name.font().pixelSize(), 18)
         self.assertEqual(
             batch_date.palette().color(QPalette.ColorRole.WindowText).name(),
             "#ecc98a",
         )
-        self.assertEqual(batch_date.font().pixelSize(), 13)
+        self.assertEqual(batch_date.font().family(), "Segoe UI")
+        self.assertEqual(batch_date.font().pixelSize(), 14)
+        self.assertEqual(batch_option.height(), 44)
 
         panel_size = dashboard.defect_panel.size()
         button = dashboard.defect_batch_button
@@ -1781,7 +1802,17 @@ class HardwareCompatibilityTests(unittest.TestCase):
         button.click()
         self.application.processEvents()
         self.assertTrue(dashboard.defect_batch_popup.isVisible())
-        self.assertEqual(dashboard.defect_batch_popup.width(), 230)
+        self.assertEqual(dashboard.defect_batch_popup.width(), 340)
+        screen_center = dashboard.screen().availableGeometry().center()
+        popup_center = dashboard.defect_batch_popup.geometry().center()
+        self.assertLessEqual(
+            abs(popup_center.x() - screen_center.x()),
+            1,
+        )
+        self.assertLessEqual(
+            abs(popup_center.y() - screen_center.y()),
+            1,
+        )
         self.assertEqual(dashboard.defect_panel.size(), panel_size)
 
         button.click()
@@ -3801,6 +3832,136 @@ class HardwareCompatibilityTests(unittest.TestCase):
         page.save_inputs_button.click()
         self.assertTrue(page.save_inputs_button.property("saved"))
 
+    def test_pricing_rules_show_centered_warnings_without_changing_values(self):
+        page = PricingSettingsPage()
+        self.addCleanup(page.deleteLater)
+        dialogs = []
+
+        def capture_dialog(dialog):
+            dialogs.append(dialog)
+            return QDialog.DialogCode.Accepted
+
+        def latest_message():
+            return dialogs[-1].findChild(
+                QLabel,
+                "pricing_rule_warning_message",
+            ).text()
+
+        with patch.object(QDialog, "exec", capture_dialog):
+            page.base_price_input.clear()
+            QApplication.sendEvent(
+                page.base_price_input,
+                QFocusEvent(
+                    QEvent.Type.FocusOut,
+                    Qt.FocusReason.OtherFocusReason,
+                ),
+            )
+            QApplication.processEvents()
+            self.assertEqual(len(dialogs), 1)
+            self.assertEqual(
+                dialogs[-1].objectName(),
+                "pricing_rule_warning_dialog",
+            )
+            message_label = dialogs[-1].findChild(
+                QLabel,
+                "pricing_rule_warning_message",
+            )
+            self.assertIsNotNone(message_label)
+            self.assertIn("BASE PRICE IS REQUIRED", message_label.text())
+            card = dialogs[-1].findChild(
+                QFrame,
+                "pricing_rule_warning_card",
+            )
+            self.assertIsNotNone(card)
+            screen = dialogs[-1].screen()
+            self.assertIsNotNone(screen)
+            self.assertEqual(dialogs[-1].width(), 420)
+            self.assertIn(
+                'font-family: "Segoe UI"',
+                dialogs[-1].styleSheet(),
+            )
+            self.assertIn("font-size: 16px", dialogs[-1].styleSheet())
+            self.assertIn(
+                "background-color: #3a2318",
+                dialogs[-1].styleSheet(),
+            )
+            self.assertIn(
+                "background-color: #46291e",
+                dialogs[-1].styleSheet(),
+            )
+            self.assertFalse(
+                dialogs[-1].testAttribute(
+                    Qt.WidgetAttribute.WA_TranslucentBackground
+                )
+            )
+            center = dialogs[-1].geometry().center()
+            expected_center = screen.availableGeometry().center()
+            self.assertLessEqual(
+                abs(center.x() - expected_center.x()),
+                1,
+            )
+            self.assertLessEqual(
+                abs(center.y() - expected_center.y()),
+                1,
+            )
+
+            page.base_price_input.setText("1000000001")
+            page._validate_pricing_field(page.base_price_input)
+            self.assertIn("0 TO 1,000,000,000", latest_message())
+
+            page.moisture_grade_score_inputs["B"].setText("80")
+            page.moisture_grade_score_inputs["C"].setText("80.01")
+            page._validate_pricing_field(
+                page.moisture_grade_score_inputs["C"]
+            )
+            self.assertIn(
+                "GRADE C CANNOT BE GREATER THAN GRADE B",
+                latest_message(),
+            )
+
+            page.pns_grade_score_inputs["B"].setText("90")
+            page.pns_grade_score_inputs["C"].setText("91")
+            page._validate_pricing_field(page.pns_grade_score_inputs["C"])
+            self.assertIn("PNS SCORE FOR GRADE C", latest_message())
+            self.assertIn(
+                "GRADE C CANNOT BE GREATER THAN GRADE B",
+                latest_message(),
+            )
+
+            page.moisture_grade_score_inputs["B"].clear()
+            page._validate_pricing_field(
+                page.moisture_grade_score_inputs["B"]
+            )
+            self.assertIn(
+                "MOISTURE SCORE FOR GRADE B IS REQUIRED",
+                latest_message(),
+            )
+
+            page.pns_grade_score_inputs["B"].setText("100.01")
+            QApplication.sendEvent(
+                page.pns_grade_score_inputs["B"],
+                QKeyEvent(
+                    QEvent.Type.KeyPress,
+                    Qt.Key.Key_Return,
+                    Qt.KeyboardModifier.NoModifier,
+                ),
+            )
+            QApplication.processEvents()
+            self.assertIn("0 TO 100", latest_message())
+
+        def click_warning_ok():
+            warning = QApplication.activeModalWidget()
+            self.assertIsInstance(warning, QDialog)
+            warning.findChild(
+                QPushButton,
+                "pricing_rule_warning_ok_button",
+            ).click()
+
+        QTimer.singleShot(0, click_warning_ok)
+        page._show_pricing_warning("Test warning", "Test message")
+        self.assertFalse(page._pricing_warning_active)
+        self.assertEqual(page.base_price_input.text(), "1000000001")
+
     def test_pricing_result_keeps_total_card_and_calibration_controls(self):
         previous_style = self.application.styleSheet()
         self.application.setStyleSheet(APP_STYLE)
@@ -5128,7 +5289,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             ],
         )
         for checkbox in external_checkboxes + internal_checkboxes:
-            self.assertFalse(checkbox.isEnabled())
+            self.assertTrue(checkbox.isEnabled())
         self.assertEqual(
             external_group.findChild(
                 QFrame,
@@ -5158,6 +5319,74 @@ class HardwareCompatibilityTests(unittest.TestCase):
         filter_menu.popup(page.mapToGlobal(QPoint(0, 0)))
         QApplication.processEvents()
         self.assertTrue(filter_menu.isVisible())
+        self.assertFalse(
+            filter_menu.testAttribute(
+                Qt.WidgetAttribute.WA_TranslucentBackground
+            )
+        )
+        self.assertIn(
+            "background-color: #3a2318",
+            filter_menu.styleSheet(),
+        )
+        self.assertIn(
+            "background-color: #46291e",
+            filter_menu.styleSheet(),
+        )
+        screen_center = page.screen().availableGeometry().center()
+        menu_center = filter_menu.geometry().center()
+        self.assertLessEqual(
+            abs(menu_center.x() - screen_center.x()),
+            1,
+        )
+        self.assertLessEqual(
+            abs(menu_center.y() - screen_center.y()),
+            1,
+        )
+
+        warning_dialogs = []
+        with patch.object(
+            QDialog,
+            "exec",
+            lambda dialog: (
+                warning_dialogs.append(dialog)
+                or QDialog.DialogCode.Accepted
+            ),
+        ):
+            internal_checkboxes[0].click()
+        self.assertFalse(internal_checkboxes[0].isChecked())
+        self.assertEqual(page.data_table.rowCount(), 4)
+        self.assertEqual(
+            warning_dialogs[0].objectName(),
+            "bean_sheet_quality_filter_warning_dialog",
+        )
+        warning_message = warning_dialogs[0].findChild(
+            QLabel,
+            "bean_sheet_quality_filter_warning_message",
+        )
+        self.assertEqual(
+            warning_message.text(),
+            "PLEASE SELECT EITHER INTERNAL OR EXTERNAL BEFORE "
+            "SELECTING A CATEGORY.",
+        )
+        self.assertIn("font-size: 16px", warning_dialogs[0].styleSheet())
+        self.assertIn(
+            "background-color: #e0a526",
+            warning_dialogs[0].styleSheet(),
+        )
+        self.assertFalse(
+            warning_dialogs[0].testAttribute(
+                Qt.WidgetAttribute.WA_TranslucentBackground
+            )
+        )
+        warning_center = warning_dialogs[0].geometry().center()
+        self.assertLessEqual(
+            abs(warning_center.x() - screen_center.x()),
+            1,
+        )
+        self.assertLessEqual(
+            abs(warning_center.y() - screen_center.y()),
+            1,
+        )
 
         internal_radio.click()
         QApplication.processEvents()
@@ -5196,7 +5425,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertFalse(internal_radio.isChecked())
         for checkbox in external_checkboxes + internal_checkboxes:
             self.assertFalse(checkbox.isChecked())
-            self.assertFalse(checkbox.isEnabled())
+            self.assertTrue(checkbox.isEnabled())
         self.assertEqual(page.data_table.rowCount(), 4)
         page.show_table("Moisture Content Sample")
         self.assertTrue(filter_container.isHidden())
