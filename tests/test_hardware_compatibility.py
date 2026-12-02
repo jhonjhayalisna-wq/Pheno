@@ -2450,10 +2450,12 @@ class HardwareCompatibilityTests(unittest.TestCase):
             page.nir_confidence_value.text(),
             f"{shuffled_classification.confidence * 100.0:.1f}%",
         )
-        self.assertEqual(
-            page.moisture_content_value.text(),
-            f"{shuffled_moisture:.2f}%",
+        expected_moisture = (
+            f"{shuffled_moisture:.2f}%"
+            if shuffled_classification.label.strip().casefold() == "good"
+            else ""
         )
+        self.assertEqual(page.moisture_content_value.text(), expected_moisture)
         reopened_page = NIRAnalysisPage()
         self.addCleanup(reopened_page.close)
         reopened_page.update_bean_data(dashboard.get_bean_data_snapshot())
@@ -2467,7 +2469,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(
             reopened_page.moisture_content_value.text(),
-            f"{shuffled_moisture:.2f}%",
+            expected_moisture,
         )
         self.assertEqual(
             bean_data_sheet.spectral_quality_value.text(),
@@ -2479,26 +2481,80 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(
             bean_data_sheet.spectral_moisture_value.text(),
-            f"{shuffled_moisture:.2f}%",
+            expected_moisture,
         )
         self.assertEqual(
             dashboard.get_bean_data_snapshot()["moisture"],
-            shuffled_moisture,
+            shuffled_moisture
+            if shuffled_classification.label.strip().casefold() == "good"
+            else None,
         )
         bean_record = bean_data_sheet.bean_records[
             (bean_data_sheet.batch_number, dashboard.current_bean_id)
         ]
-        self.assertEqual(bean_record["moisture"], shuffled_moisture)
+        self.assertEqual(
+            bean_record["moisture"],
+            shuffled_moisture
+            if shuffled_classification.label.strip().casefold() == "good"
+            else None,
+        )
         self.assertEqual(
             bean_data_sheet.current_average_moisture,
-            shuffled_moisture,
+            shuffled_moisture
+            if shuffled_classification.label.strip().casefold() == "good"
+            else None,
         )
         bean_data_sheet.show_table("Moisture Content Sample")
-        self.assertEqual(bean_data_sheet.data_table.rowCount(), 1)
-        self.assertEqual(
-            bean_data_sheet.data_table.item(0, 1).text(),
-            f"{shuffled_moisture:.2f}",
+        if shuffled_classification.label.strip().casefold() == "good":
+            self.assertEqual(bean_data_sheet.data_table.rowCount(), 1)
+            self.assertEqual(
+                bean_data_sheet.data_table.item(0, 1).text(),
+                f"{shuffled_moisture:.2f}",
+            )
+        else:
+            self.assertEqual(bean_data_sheet.data_table.rowCount(), 0)
+
+    def test_nir_moisture_is_not_predicted_for_non_good_quality(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        predictor_calls = []
+        dashboard.nir_classifier = SimpleNamespace(
+            predict=lambda _spectra: SimpleNamespace(
+                label="MOLDY",
+                confidence=0.9,
+            )
         )
+        dashboard.nir_moisture_predictor = SimpleNamespace(
+            predict=lambda spectra: predictor_calls.append(spectra) or 7.0
+        )
+        dashboard.nir_sample_spectra = [[1.0] * 18 for _ in range(3)]
+        with patch.object(
+            dashboard,
+            "write_arduino_command",
+            return_value=True,
+        ):
+            dashboard._classify_nir_sample()
+
+        self.assertEqual(predictor_calls, [])
+        self.assertEqual(dashboard.current_nir_classification, "MOLDY")
+        self.assertIsNone(dashboard.current_nir_moisture)
+
+        dashboard.nir_classifier = SimpleNamespace(
+            predict=lambda _spectra: SimpleNamespace(
+                label="GOOD",
+                confidence=0.9,
+            )
+        )
+        dashboard.nir_sample_spectra = [[1.0] * 18 for _ in range(3)]
+        with patch.object(
+            dashboard,
+            "write_arduino_command",
+            return_value=True,
+        ):
+            dashboard._classify_nir_sample()
+
+        self.assertEqual(len(predictor_calls), 1)
+        self.assertEqual(dashboard.current_nir_moisture, 7.0)
 
     def test_nir_analysis_leaves_missing_results_blank(self):
         page = NIRAnalysisPage()
@@ -2525,6 +2581,13 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(page.quality_value.text(), "SLATY")
         self.assertEqual(page.nir_confidence_value.text(), "87.5%")
+        self.assertEqual(page.moisture_content_value.text(), "")
+        page.update_bean_data(
+            {
+                "nir_classification": "GOOD",
+                "moisture": 12.5,
+            }
+        )
         self.assertEqual(page.moisture_content_value.text(), "12.50%")
         page.update_bean_data(
             {
@@ -3106,6 +3169,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                         "batch_weight_grams": 100.0,
                         "moisture": moisture,
                         "quality": "GOOD",
+                        "nir_classification": "GOOD",
                     }
                 )
                 self.assertEqual(
@@ -3166,6 +3230,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                         "batch_weight_grams": 50_000.0,
                         "moisture": moisture,
                         "quality": "GOOD",
+                        "nir_classification": "GOOD",
                     }
                 )
                 if not pricing_page.total_price_unlocked:
@@ -3366,6 +3431,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "bean_count": 1,
                 "moisture": 7.0,
                 "quality": "GOOD",
+                "nir_classification": "GOOD",
             }
         )
         bean_page.update_dashboard_metrics(
@@ -3374,10 +3440,11 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "bean_count": 2,
                 "moisture": 5.0,
                 "quality": "MOLDY",
+                "nir_classification": "MOLDY",
             }
         )
 
-        self.assertEqual(bean_page.current_average_moisture, 6.0)
+        self.assertEqual(bean_page.current_average_moisture, 7.0)
         self.assertEqual(bean_page.current_passed_average_moisture, 7.0)
         self.assertEqual(pricing_page.current_moisture_grade, "A")
         self.assertEqual(pricing_page.moisture_score_input.text(), "100")
@@ -4130,6 +4197,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "nir_confidence": 0.875,
                 "moisture": 6.5,
                 "quality": "GOOD",
+                "nir_classification": "GOOD",
             }
         )
         page.update_pricing_summary("90", "85", "₱ 100.00")
@@ -4441,6 +4509,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "batch_weight_grams": 50.0,
                 "quality": "GOOD",
                 "moisture": 7.0,
+                "nir_classification": "GOOD",
             }
         )
         pricing_page.save_inputs_button.click()
@@ -4492,6 +4561,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "moisture": 6.0,
                 "moisture_score": 80,
                 "quality": "GOOD",
+                "nir_classification": "GOOD",
             }
         )
         page.update_dashboard_metrics(
@@ -4502,6 +4572,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "moisture": 8.0,
                 "moisture_score": 60,
                 "quality": "GOOD",
+                "nir_classification": "GOOD",
             }
         )
 
@@ -4519,6 +4590,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                     "batch_number": 1,
                     "moisture": moisture,
                     "quality": "GOOD",
+                    "nir_classification": "GOOD",
                 }
             )
 
@@ -4530,6 +4602,43 @@ class HardwareCompatibilityTests(unittest.TestCase):
         expected_average = f"{sum(displayed_values) / len(displayed_values):.2f}%"
         self.assertEqual(page.average_moisture_content_value.text(), expected_average)
         self.assertEqual(expected_average, "6.00%")
+        page.deleteLater()
+
+    def test_non_good_nir_quality_excludes_moisture_from_current_batch(self):
+        page = BeanDataSheetPage()
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "nir-moldy",
+                "bean_count": 1,
+                "quality": "GOOD",
+                "moisture": 7.0,
+            }
+        )
+        self.assertEqual(page.spectral_moisture_value.text(), "")
+        self.assertEqual(page.average_moisture_content_value.text(), "")
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "nir-moldy",
+                "bean_count": 1,
+                "quality": "GOOD",
+                "nir_classification": "GOOD",
+                "moisture": 7.0,
+            }
+        )
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "nir-moldy",
+                "bean_count": 1,
+                "quality": "GOOD",
+                "nir_classification": "MOLDY",
+                "moisture": 7.0,
+            }
+        )
+
+        self.assertEqual(page.spectral_moisture_value.text(), "")
+        self.assertEqual(page.average_moisture_content_value.text(), "")
+        page.show_table("Moisture Content Sample")
+        self.assertEqual(page.data_table.rowCount(), 0)
         page.deleteLater()
 
     def test_moisture_table_uses_configured_grade_scores(self):
@@ -4555,6 +4664,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                     "batch_number": 1,
                     "quality": "GOOD",
                     "moisture": moisture,
+                    "nir_classification": "GOOD",
                 }
             )
 
@@ -4604,6 +4714,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                     "bean_count": len(page.bean_records) + 1,
                     "moisture": moisture,
                     "quality": quality,
+                    "nir_classification": quality,
                 }
             )
 
@@ -4633,6 +4744,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                         "bean_count": 1,
                         "moisture": 99.0,
                         "quality": "MOLDY",
+                        "nir_classification": "MOLDY",
                     }
                 )
                 page.update_dashboard_metrics(
@@ -4642,6 +4754,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                         "moisture": moisture,
                         "moisture_classification": "ignored",
                         "quality": "GOOD",
+                        "nir_classification": "GOOD",
                     }
                 )
 
@@ -5102,6 +5215,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "cumulative_weight_grams": 100.0,
                 "quality": "MOLDY",
                 "moisture": 8.0,
+                "nir_classification": "MOLDY",
             }
         )
         page.update_dashboard_metrics(
@@ -5121,6 +5235,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "cumulative_weight_grams": 101.0,
                 "quality": "GOOD",
                 "moisture": 6.0,
+                "nir_classification": "GOOD",
             }
         )
         page.update_dashboard_metrics(
@@ -5131,6 +5246,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "cumulative_weight_grams": 102.0,
                 "quality": "MOLDY",
                 "moisture": 8.0,
+                "nir_classification": "MOLDY",
             }
         )
         internal_group = page.findChild(
@@ -5292,6 +5408,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                     "batch_weight_grams": 100.0,
                     "moisture": 7.0,
                     "quality": "GOOD",
+                    "nir_classification": "GOOD",
                 }
             )
         for index in range(30):
@@ -5320,6 +5437,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "bean_id": f"bean-{index}",
                 "batch_weight_grams": "84",
                 "quality": "GOOD",
+                "nir_classification": "GOOD",
                 "moisture": 6.25,
             }
             for index in range(102)

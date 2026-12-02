@@ -463,6 +463,12 @@ class DatabaseRepository:
         moisture_model_file: str | None,
     ) -> bool:
         scans = [list(scan) for scan in spectra]
+        is_good_classification = (
+            classification is not None
+            and classification.strip().casefold() == "good"
+        )
+        if not is_good_classification:
+            moisture_percent = None
         if not classification and not scans and moisture_percent is None:
             return True
         if scans and (
@@ -497,6 +503,14 @@ class DatabaseRepository:
             with self.connection() as connection:
                 cursor = connection.cursor()
                 try:
+                    if not is_good_classification:
+                        cursor.execute(
+                            """
+                            DELETE FROM moisture_results
+                            WHERE bean_id = %s
+                            """,
+                            (bean_id,),
+                        )
                     if classification:
                         cursor.execute(
                             """

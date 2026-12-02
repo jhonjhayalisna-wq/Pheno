@@ -2705,7 +2705,9 @@ class Dashboard(QWidget):
                     f"NIR AI classified bean as {prediction.label.upper()} "
                     f"({prediction.confidence * 100.0:.1f}% confidence)."
                 )
-                if self.nir_moisture_predictor is None:
+                if not is_good:
+                    self.current_nir_moisture = None
+                elif self.nir_moisture_predictor is None:
                     error = (
                         self.nir_moisture_model_error
                         or "NIR moisture model is not loaded."

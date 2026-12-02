@@ -91,6 +91,87 @@ class DatabaseRepositoryTests(unittest.TestCase):
         self.assertFalse(repository.save_nir_scans(1, [[1.0] * 18]))
         self.assertIn("three 18-channel scans", reported_errors[-1])
 
+    def test_non_good_nir_sample_does_not_save_moisture(self):
+        repository = database_repository.DatabaseRepository()
+
+        class FakeCursor:
+            def __init__(self):
+                self.statements = []
+
+            def execute(self, query, parameters=None):
+                self.statements.append((query, parameters))
+
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def __init__(self):
+                self.fake_cursor = FakeCursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def cursor(self):
+                return self.fake_cursor
+
+            def commit(self):
+                pass
+
+        connection = FakeConnection()
+        with patch.object(repository, "connection", return_value=connection):
+            saved = repository.save_nir_sample(
+                bean_id=1,
+                classification="MOLDY",
+                confidence=0.9,
+                classifier_model_file="classifier.pkl",
+                spectra=[[1.0] * 18 for _ in range(3)],
+                moisture_percent=7.0,
+                moisture_model_file="moisture.pkl",
+            )
+
+        self.assertTrue(saved)
+        statements = connection.fake_cursor.statements
+        self.assertTrue(
+            any(
+                "DELETE FROM moisture_results" in query
+                for query, _ in statements
+            )
+        )
+        self.assertFalse(
+            any(
+                "INSERT INTO moisture_results" in query
+                for query, _ in statements
+            )
+        )
+
+        good_connection = FakeConnection()
+        with patch.object(
+            repository,
+            "connection",
+            return_value=good_connection,
+        ):
+            saved_good_sample = repository.save_nir_sample(
+                bean_id=2,
+                classification="GOOD",
+                confidence=0.9,
+                classifier_model_file="classifier.pkl",
+                spectra=[[1.0] * 18 for _ in range(3)],
+                moisture_percent=7.0,
+                moisture_model_file="moisture.pkl",
+            )
+
+        self.assertTrue(saved_good_sample)
+        good_statements = good_connection.fake_cursor.statements
+        self.assertTrue(
+            any(
+                "INSERT INTO moisture_results" in query
+                for query, _ in good_statements
+            )
+        )
+
     def test_create_batch_assigns_next_number_from_database(self):
         repository = database_repository.DatabaseRepository()
 

@@ -180,7 +180,14 @@ class NIRAnalysisPage(QWidget):
         bean_id = str(metrics.get("bean_id") or "")
         self.set_bean_id(bean_id or "--")
         self.current_bean_number = self._bean_number_from_id(bean_id)
-        self.set_moisture_content(metrics.get("moisture"))
+        nir_classification = str(
+            metrics.get("nir_classification") or ""
+        ).strip().upper()
+        self.set_moisture_content(
+            metrics.get("moisture")
+            if nir_classification == "GOOD"
+            else None
+        )
         if "nir_classification" in metrics or "nir_confidence" in metrics:
             confidence = metrics.get("nir_confidence")
             confidence_percent = (

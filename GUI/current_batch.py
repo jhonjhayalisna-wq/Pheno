@@ -1160,13 +1160,16 @@ class BeanDataSheetPage(QWidget):
 
     def update_dashboard_metrics(self, metrics: Mapping[str, Any]) -> None:
         self.batch_snapshot.update(metrics)
-        moisture = _to_float(metrics.get("moisture"))
-        self.spectral_moisture_value.setText(
-            "" if moisture is None else f"{moisture:.2f}%"
-        )
         nir_classification = str(
             metrics.get("nir_classification") or ""
         ).strip()
+        moisture = _to_float(metrics.get("moisture"))
+        self.spectral_moisture_value.setText(
+            ""
+            if moisture is None
+            or nir_classification.upper() != "GOOD"
+            else f"{moisture:.2f}%"
+        )
         self.spectral_quality_value.setText(
             nir_classification.upper()
             if nir_classification.upper() != "UNAVAILABLE"
@@ -1260,6 +1263,14 @@ class BeanDataSheetPage(QWidget):
                     if val is not None
                 }
             )
+            nir_classification = record_metrics.get("nir_classification")
+            if (
+                "nir_classification" in record_metrics
+                and normalize_quality_category(nir_classification) != "GOOD"
+            ):
+                bean_record["moisture"] = None
+                bean_record["moisture_classification"] = None
+                bean_record["moisture_score"] = None
             bean_record["bean_count"] = bean_count
             self._update_moisture_record(bean_record)
 
@@ -1348,6 +1359,8 @@ class BeanDataSheetPage(QWidget):
             if row[1]
         ]
         for record in current_records:
+            if not self._record_has_good_nir_quality(record):
+                continue
             moisture = _to_float(record.get("moisture"))
             if moisture is None:
                 continue
@@ -1510,9 +1523,18 @@ class BeanDataSheetPage(QWidget):
             record
             for (batch_number, _), record in self.bean_records.items()
             if batch_number == self.batch_number
-            and normalize_quality_category(record.get("quality")) == "GOOD"
+            and self._record_has_good_nir_quality(record)
             and _to_float(record.get("moisture")) is not None
         ]
+
+    @staticmethod
+    def _record_has_good_nir_quality(
+        record: Mapping[str, Any],
+    ) -> bool:
+        return (
+            normalize_quality_category(record.get("nir_classification"))
+            == "GOOD"
+        )
 
     def _bean_sample_rows(self) -> list[tuple[str, str, str, str, str]]:
         records = [
@@ -1572,7 +1594,7 @@ class BeanDataSheetPage(QWidget):
             moisture_values = [
                 moisture
                 for record in records
-                if normalize_quality_category(record.get("quality")) == "GOOD"
+                if self._record_has_good_nir_quality(record)
                 for moisture in (_to_float(record.get("moisture")),)
                 if moisture is not None
             ]
