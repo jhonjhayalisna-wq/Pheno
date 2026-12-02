@@ -71,6 +71,7 @@ from PySide6.QtCore import (
     QRunnable,
     QSize,
     QThreadPool,
+    QSettings,
     Qt,
     QTimer,
     Signal,
@@ -88,6 +89,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QMediaDevices
 from .animated_button import AnimatedButton
+from .settings import ARDUINO_PORT_SETTINGS_KEY
 from .styles import apply_cocoa_gold_colors, COCOA_GOLD_COLORS
 from .nir_classifier import (
     NIRClassifier,
@@ -346,7 +348,16 @@ class Dashboard(QWidget):
         )
         self.arduino_serial: "Serial | None" = None
         self.arduino_port: str | None = None
-        self.selected_arduino_port: str | None = None
+        configured_arduino_port = str(
+            QSettings("PhenoCoater", "PhenoCoater").value(
+                ARDUINO_PORT_SETTINGS_KEY,
+                "",
+            )
+            or ""
+        ).strip()
+        self.selected_arduino_port: str | None = (
+            configured_arduino_port or None
+        )
         self.arduino_primary_baud_rate = 115200
         self.camera_connected = False
         self.arduino_connected = False

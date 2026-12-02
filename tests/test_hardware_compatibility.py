@@ -2274,22 +2274,59 @@ class HardwareCompatibilityTests(unittest.TestCase):
         settings.port_refresh_timer.stop()
         settings.close()
 
-    def test_settings_arduino_port_selection_updates_dashboard(self):
+    def test_settings_changes_are_applied_only_after_save_and_reset(self):
         dashboard = FakeDashboard()
+        dashboard.set_ai_model_file = lambda _model_path: True
         ports = [
             SimpleNamespace(device="COM3", description="Arduino Mega"),
             SimpleNamespace(device="COM4", description="USB Serial Device"),
         ]
+        settings_store = QSettings("PhenoCoater", "PhenoCoater")
+        original_saved_port = settings_store.value("arduino/port")
+
+        def restore_saved_port():
+            if original_saved_port is None:
+                settings_store.remove("arduino/port")
+            else:
+                settings_store.setValue("arduino/port", original_saved_port)
+
+        self.addCleanup(restore_saved_port)
+        settings_store.remove("arduino/port")
         with patch("GUI.settings.list_ports.comports", return_value=ports):
             settings = SettingsPage(dashboard)
+        self.addCleanup(settings.close)
+        self.addCleanup(settings.port_refresh_timer.stop)
 
-        self.assertEqual(dashboard.selected_arduino_port, "COM3")
+        self.assertIsNone(dashboard.selected_arduino_port)
         settings.arduino_port_input.setCurrentIndex(
             settings.arduino_port_input.findData("COM4")
         )
+        self.assertIsNone(dashboard.selected_arduino_port)
+        settings.findChild(
+            QPushButton,
+            "settings_reset_button",
+        ).click()
+        self.assertEqual(settings.arduino_port_input.currentData(), "COM3")
+        self.assertIsNone(dashboard.selected_arduino_port)
+
+        settings.arduino_port_input.setCurrentIndex(
+            settings.arduino_port_input.findData("COM4")
+        )
+        settings.findChild(
+            QPushButton,
+            "settings_save_button",
+        ).click()
         self.assertEqual(dashboard.selected_arduino_port, "COM4")
-        settings.port_refresh_timer.stop()
-        settings.close()
+        self.assertEqual(settings_store.value("arduino/port"), "COM4")
+
+        settings.arduino_port_input.setCurrentIndex(
+            settings.arduino_port_input.findData("COM3")
+        )
+        settings.findChild(
+            QPushButton,
+            "settings_reset_button",
+        ).click()
+        self.assertEqual(settings.arduino_port_input.currentData(), "COM4")
 
     def test_camera_settings_capture_button_starts_camera_only_when_allowed(self):
         dashboard = FakeDashboard()

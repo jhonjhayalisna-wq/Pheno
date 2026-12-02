@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import cv2
 import numpy as np
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
 from GUI.ai_model import (
     bundled_model_file,
@@ -168,8 +168,37 @@ class AiModelIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(
             page.findChild(QLabel, "settings_save_state").text(),
-            "Settings saved",
+            "SETTINGS SAVED",
         )
+        page.port_refresh_timer.stop()
+        page.close()
+
+    def test_settings_reset_restores_the_saved_ai_model_path(self):
+        class FakeController:
+            camera_usage_enabled = True
+            ai_model_error = ""
+            selected_model_path = None
+
+            def set_camera_usage_button(self, _button):
+                pass
+
+            def set_camera_usage_enabled(self, _enabled):
+                pass
+
+            def set_ai_model_file(self, model_path):
+                self.selected_model_path = model_path
+                return True
+
+        controller = FakeController()
+        page = SettingsPage(camera_controller=controller)
+        saved_model_path = page.ai_model_path_input.text()
+        page.ai_model_path_input.setText("unsaved-model.pt")
+
+        self.assertIsNone(controller.selected_model_path)
+        page.findChild(QPushButton, "settings_reset_button").click()
+        self.assertEqual(page.ai_model_path_input.text(), saved_model_path)
+        self.assertIsNone(controller.selected_model_path)
+
         page.port_refresh_timer.stop()
         page.close()
 

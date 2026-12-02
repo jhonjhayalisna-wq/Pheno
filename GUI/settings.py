@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtMultimedia import QMediaDevices
 from PySide6.QtWidgets import (
     QComboBox,
@@ -26,19 +26,30 @@ except ImportError:
     list_ports = None
 
 
+ARDUINO_PORT_SETTINGS_KEY = "arduino/port"
+
+
 class SettingsPage(QWidget):
     def __init__(self, camera_controller=None, permission_check=None):
         super().__init__()
         self.setObjectName("settings_page")
         self.camera_controller = camera_controller
         self.permission_check = permission_check
-        self.setup_ui()
-        self.arduino_port_input.currentIndexChanged.connect(
-            self._select_arduino_port
+        settings = QSettings("PhenoCoater", "PhenoCoater")
+        configured_port = str(
+            settings.value(ARDUINO_PORT_SETTINGS_KEY, "") or ""
+        ).strip()
+        self._saved_arduino_port = (
+            getattr(camera_controller, "selected_arduino_port", None)
+            or configured_port
+            or None
         )
+        self.setup_ui()
         self.port_refresh_timer = QTimer(self)
         self.port_refresh_timer.timeout.connect(self.refresh_live_settings)
         self.refresh_live_settings()
+        self._saved_arduino_port = self.arduino_port_input.currentData()
+        self._saved_model_path = self.ai_model_path_input.text()
         self.port_refresh_timer.start(1000)
         if camera_controller is not None:
             camera_controller.set_camera_usage_button(
@@ -62,24 +73,30 @@ class SettingsPage(QWidget):
             ),
             None,
         )
-        selected_port = (
-            current_port
-            if current_port in port_names
-            else arduino_port
-        )
+        preferred_port = current_port or self._saved_arduino_port
+        selected_port = preferred_port
+        if selected_port not in port_names and selected_port is None:
+            selected_port = arduino_port
         if selected_port is None and port_names:
             selected_port = port_names[0]
+        missing_port = (
+            selected_port
+            if selected_port is not None and selected_port not in port_names
+            else None
+        )
+        expected_ports = port_names + (
+            [missing_port] if missing_port is not None else []
+        )
 
         existing_ports = [
             self.arduino_port_input.itemData(index)
             for index in range(1, self.arduino_port_input.count())
         ]
         if (
-            self.arduino_port_input.count() == len(port_names) + 1
-            and existing_ports == port_names
+            self.arduino_port_input.count() == len(expected_ports) + 1
+            and existing_ports == expected_ports
             and current_port == selected_port
         ):
-            self._select_arduino_port()
             return
 
         signals_were_blocked = self.arduino_port_input.blockSignals(True)
@@ -87,6 +104,11 @@ class SettingsPage(QWidget):
         self.arduino_port_input.addItem("No serial ports detected", None)
         for port_name in port_names:
             self.arduino_port_input.addItem(port_name, port_name)
+        if missing_port is not None:
+            self.arduino_port_input.addItem(
+                f"{missing_port} (not detected)",
+                missing_port,
+            )
         self.arduino_port_input.setCurrentIndex(
             self.arduino_port_input.findData(selected_port)
             if selected_port is not None
@@ -94,16 +116,6 @@ class SettingsPage(QWidget):
         )
         self.arduino_port_input.setEnabled(bool(port_names))
         self.arduino_port_input.blockSignals(signals_were_blocked)
-        self._select_arduino_port()
-
-    def _select_arduino_port(self):
-        select_port = getattr(
-            self.camera_controller,
-            "set_arduino_port",
-            None,
-        )
-        if select_port is not None:
-            select_port(self.arduino_port_input.currentData())
 
     def refresh_live_settings(self):
         self.refresh_serial_ports()
@@ -208,7 +220,12 @@ class SettingsPage(QWidget):
             if self.permission_check is not None and not self.permission_check():
                 save_state.setText("ADMINISTRATOR ACCESS REQUIRED")
                 return
-            self.refresh_live_settings()
+            arduino_index = self.arduino_port_input.findData(
+                self._saved_arduino_port
+            )
+            if arduino_index >= 0:
+                self.arduino_port_input.setCurrentIndex(arduino_index)
+            self.ai_model_path_input.setText(self._saved_model_path)
             save_state.setText("SETTINGS RESET")
 
         def save_settings():
@@ -251,6 +268,21 @@ class SettingsPage(QWidget):
                     == bundled_model_file().resolve()
                     else selected_model
                 )
+            selected_port = self.arduino_port_input.currentData()
+            set_arduino_port = getattr(
+                self.camera_controller,
+                "set_arduino_port",
+                None,
+            )
+            if set_arduino_port is not None:
+                set_arduino_port(selected_port)
+            settings = QSettings("PhenoCoater", "PhenoCoater")
+            if selected_port:
+                settings.setValue(ARDUINO_PORT_SETTINGS_KEY, selected_port)
+            else:
+                settings.remove(ARDUINO_PORT_SETTINGS_KEY)
+            self._saved_arduino_port = selected_port
+            self._saved_model_path = self.ai_model_path_input.text()
             save_state.setText("SETTINGS SAVED")
             model_warning = getattr(
                 self.camera_controller,
