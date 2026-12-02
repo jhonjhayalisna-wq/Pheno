@@ -234,6 +234,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         settings.remove("pricing/inputs")
         settings.sync()
 
+    def wait_for_dashboard_models(self, dashboard):
+        self.assertTrue(dashboard.model_loading_pool.waitForDone(10000))
+        self.application.processEvents()
+
     def test_start_system_ok_closes_missing_pricing_popup(self):
         with patch("GUI.main_window.Dashboard", FakeDashboard):
             window = MainWindow()
@@ -853,6 +857,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_ir_bean_count_messages_update_dashboard_total(self):
         dashboard = Dashboard()
+        self.wait_for_dashboard_models(dashboard)
         self.assertEqual(dashboard.total_bean_count, 0)
         commands = []
         serial_data = b"PHENOCOATER_BEAN_COUNTER_READY\n"
@@ -948,6 +953,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_ir_detection_updates_dashboard_after_sample_start_ack(self):
         dashboard = Dashboard()
+        self.wait_for_dashboard_models(dashboard)
         commands = []
         dashboard.arduino_serial = SimpleNamespace(
             is_open=True,
@@ -1329,6 +1335,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_start_and_stop_system_control_ir_sample(self):
         dashboard = Dashboard()
+        self.wait_for_dashboard_models(dashboard)
         bean_data_page = BeanDataSheetPage()
         self.addCleanup(bean_data_page.deleteLater)
         dashboard.bean_data_updated.connect(
@@ -1822,6 +1829,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_empty_start_stop_does_not_count_as_processed_batch(self):
         dashboard = Dashboard()
+        self.wait_for_dashboard_models(dashboard)
         self.addCleanup(dashboard.close)
         dashboard.database = SimpleNamespace(
             enabled=False,
@@ -1960,6 +1968,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_all_batches_include_live_data_and_keep_completed_history(self):
         dashboard = Dashboard()
+        self.wait_for_dashboard_models(dashboard)
         self.addCleanup(dashboard.close)
         dashboard.database = SimpleNamespace(
             enabled=False,
@@ -2372,6 +2381,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_nir_models_load_parse_shuffled_labels_and_update_reading(self):
         dashboard = Dashboard()
+        self.assertTrue(dashboard.model_loading_pool.waitForDone(10000))
+        self.application.processEvents()
         self.addCleanup(dashboard.close)
         page = NIRAnalysisPage()
         self.addCleanup(page.close)
@@ -5086,6 +5097,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_load_cell_weight_above_100g_does_not_stop_system(self):
         dashboard = Dashboard()
+        self.wait_for_dashboard_models(dashboard)
         page = BeanDataSheetPage()
         dashboard.bean_data_updated.connect(page.update_dashboard_metrics)
         dashboard.arduino_port = "COM-test"
@@ -6301,6 +6313,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "80"
             )
             window.pricing_page.pns_grade_score_inputs[grade].setText("90")
+        self.assertTrue(
+            window.dashboard_page.model_loading_pool.waitForDone(10000)
+        )
+        self.application.processEvents()
         window.dashboard_page.start_system_button.click()
         self.assertEqual(window.dashboard_page.camera_start_count, 1)
         window.dashboard_page.stop_system_button.click()

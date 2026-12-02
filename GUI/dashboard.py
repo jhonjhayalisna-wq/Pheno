@@ -1,6 +1,6 @@
 # dashboard.py
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 import re
 import time
 from datetime import date, datetime, timedelta
@@ -160,6 +160,32 @@ class _InferenceTask(QRunnable):
             )
 
 
+class _StartupModelSignals(QObject):
+    finished = Signal(int, object)
+
+
+class _StartupModelTask(QRunnable):
+    def __init__(
+        self,
+        generation: int,
+        loaders: dict[str, Callable[[], Any]],
+        signals: _StartupModelSignals,
+    ) -> None:
+        super().__init__()
+        self.generation = generation
+        self.loaders = loaders
+        self.signals = signals
+
+    def run(self) -> None:
+        results: dict[str, tuple[Any, Exception | None]] = {}
+        for name, loader in self.loaders.items():
+            try:
+                results[name] = (loader(), None)
+            except (OSError, ValueError, RuntimeError) as exc:
+                results[name] = (None, exc)
+        self.signals.finished.emit(self.generation, results)
+
+
 class _WeightReadingTask(QRunnable):
     def __init__(
         self,
@@ -284,6 +310,8 @@ class Dashboard(QWidget):
         self.ai_model: Any | None = None
         self.ai_model_error = ""
         self.ai_model_warning = ""
+        self._startup_models_loading = True
+        self._startup_ai_model_generation = 0
         self.nir_classifier: NIRClassifier | None = None
         self.nir_model_path = str(default_nir_model_path())
         self.nir_model_error = ""
@@ -300,6 +328,8 @@ class Dashboard(QWidget):
         self.current_bean_camera_quality: str | None = None
         self.ai_inference_pool = QThreadPool(self)
         self.ai_inference_pool.setMaxThreadCount(1)
+        self.model_loading_pool = QThreadPool(self)
+        self.model_loading_pool.setMaxThreadCount(1)
         self.weight_reading_pool = QThreadPool(self)
         self.weight_reading_pool.setMaxThreadCount(1)
         self.ai_inference_busy = False
@@ -449,16 +479,30 @@ class Dashboard(QWidget):
         self.batch_completed.connect(self._reload_defect_batches)
         self._reload_defect_batches()
         self.update_all_batches_totals_display()
-        self.set_nir_model_path(self.nir_model_path, log_result=False)
-        self.set_nir_moisture_model_path(
-            self.nir_moisture_model_path,
-            log_result=False,
-        )
-        self.load_ai_model(log_result=False)
         self.update_camera_status("Camera is Off")
         self.update_camera_status_indicator()
         self.update_arduino_status()
         self.arduino_timer.start(100)
+        self._startup_model_signals = _StartupModelSignals(self)
+        self._startup_model_signals.finished.connect(
+            self._finish_startup_models
+        )
+        self._update_system_controls("")
+        self.model_loading_pool.start(
+            _StartupModelTask(
+                self._startup_ai_model_generation,
+                {
+                    "nir_classifier": lambda: load_nir_classifier(
+                        self.nir_model_path
+                    ),
+                    "nir_moisture": lambda: load_nir_moisture_predictor(
+                        self.nir_moisture_model_path
+                    ),
+                    "yolo": load_yolo_model,
+                },
+                self._startup_model_signals,
+            )
+        )
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if (
@@ -1214,6 +1258,11 @@ class Dashboard(QWidget):
     def start_system(self) -> None:
         if self.system_running:
             return
+        if self._startup_models_loading:
+            self.system_log_received.emit(
+                "AI models are still loading. Please wait before starting."
+            )
+            return
 
         if self.system_has_started:
             self.current_batch_number += 1
@@ -1398,10 +1447,24 @@ class Dashboard(QWidget):
         self.bean_count_value.setText("0")
 
     def _update_system_controls(self, status: str) -> None:
+        models_loading = getattr(
+            self,
+            "_startup_models_loading",
+            False,
+        )
         self.start_system_button.setEnabled(not self.system_running)
         self.stop_system_button.setEnabled(self.system_running)
         self.start_system_button.setText(
-            "PROCESSING..." if self.system_running else "START SYSTEM"
+            "LOADING AI MODELS..."
+            if models_loading
+            else "PROCESSING..."
+            if self.system_running
+            else "START SYSTEM"
+        )
+        self.start_system_button.setToolTip(
+            "AI models are loading. Please wait before starting."
+            if models_loading
+            else ""
         )
 
     def _update_batch_weight(self, cumulative_weight_grams: float) -> None:
@@ -2814,11 +2877,63 @@ class Dashboard(QWidget):
         else:
             self._reject_unclassified_bean()
 
+    def _finish_startup_models(
+        self,
+        generation: int,
+        results: dict[str, tuple[Any, Exception | None]],
+    ) -> None:
+        self._startup_models_loading = False
+
+        classifier, error = results["nir_classifier"]
+        if error is not None:
+            self.nir_classifier = None
+            self.nir_model_error = str(error)
+            self.nir_model_warning = ""
+        else:
+            classifier, model_file = classifier
+            self._activate_nir_classifier(
+                classifier,
+                model_file,
+                log_result=False,
+            )
+
+        predictor, error = results["nir_moisture"]
+        if error is not None:
+            self.nir_moisture_predictor = None
+            self.nir_moisture_model_error = str(error)
+        else:
+            predictor, model_file = predictor
+            self.nir_moisture_predictor = predictor
+            self.nir_moisture_model_path = str(model_file)
+            self.nir_moisture_model_error = ""
+
+        if generation == self._startup_ai_model_generation:
+            model, error = results["yolo"]
+            if error is not None:
+                self.ai_model = None
+                self.ai_model_error = str(error)
+                self.ai_inference_token += 1
+                self.ai_frame_rate_buffer = []
+                self.last_ai_result = None
+                self.last_ai_frame = None
+                self.update_quality_from_ai_result(None)
+            else:
+                model, model_file = model
+                self._activate_ai_model(
+                    model,
+                    model_file,
+                    log_result=False,
+                )
+
+        self._update_system_controls("")
+
     def load_ai_model(
         self,
         log_result: bool = True,
         model_file: str | Path | None = None,
     ) -> bool:
+        if self._startup_models_loading:
+            self._startup_ai_model_generation += 1
         try:
             model, loaded_model_file = load_yolo_model(model_file)
         except (OSError, RuntimeError) as exc:
@@ -2904,6 +3019,8 @@ class Dashboard(QWidget):
         model_file: str | Path | None,
         log_result: bool = True,
     ) -> bool:
+        if self._startup_models_loading:
+            self._startup_ai_model_generation += 1
         selected_model_file = str(model_file or "").strip()
         model_path = (
             Path(selected_model_file).expanduser()
@@ -2948,6 +3065,19 @@ class Dashboard(QWidget):
                 self.system_log_received.emit(self.nir_model_error)
             return False
 
+        self._activate_nir_classifier(
+            classifier,
+            model_file,
+            log_result,
+        )
+        return True
+
+    def _activate_nir_classifier(
+        self,
+        classifier: NIRClassifier,
+        model_file: Path,
+        log_result: bool,
+    ) -> None:
         self.nir_classifier = classifier
         self.nir_model_path = str(model_file)
         self.nir_model_error = ""
@@ -2980,7 +3110,6 @@ class Dashboard(QWidget):
                     f"NIR AI model compatibility warning: "
                     f"{self.nir_model_warning}"
                 )
-        return True
 
     def set_nir_moisture_model_path(
         self,

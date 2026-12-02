@@ -232,6 +232,8 @@ class AiModelIntegrationTests(unittest.TestCase):
         ):
             with patch.object(Dashboard, "update_arduino_status"):
                 dashboard = Dashboard()
+            self.assertTrue(dashboard.model_loading_pool.waitForDone(10000))
+            self.application.processEvents()
         with patch(
             "GUI.dashboard.load_yolo_model",
             return_value=(model, Path("PHENO AI") / "my_model.pt"),
@@ -283,6 +285,8 @@ class AiModelIntegrationTests(unittest.TestCase):
         ):
             with patch.object(Dashboard, "update_arduino_status"):
                 dashboard = Dashboard()
+            self.assertTrue(dashboard.model_loading_pool.waitForDone(10000))
+            self.application.processEvents()
 
         dashboard.camera_capture = FakeCapture()
         dashboard.camera_enabled = True

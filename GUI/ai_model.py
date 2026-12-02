@@ -6,10 +6,7 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QSettings
 
-try:
-    from ultralytics import YOLO as _yolo
-except ImportError:
-    _yolo = None
+_yolo: Any | None = None
 
 
 YOLO_SETTINGS_ORGANIZATION = "PhenoCoater"
@@ -70,11 +67,16 @@ def prepare_yolo_frame(frame: np.ndarray) -> np.ndarray:
 def load_yolo_model(
     model_file: str | Path | None = None,
 ) -> tuple[Any, Path]:
+    global _yolo
     if _yolo is None:
-        raise RuntimeError(
-            "Ultralytics is not installed. Install the project requirements "
-            "before loading an AI model."
-        )
+        try:
+            from ultralytics import YOLO
+        except ImportError as exc:
+            raise RuntimeError(
+                "Ultralytics is not installed. Install the project "
+                "requirements before loading an AI model."
+            ) from exc
+        _yolo = YOLO
 
     model_file = (
         Path(model_file).expanduser()
