@@ -127,13 +127,29 @@ class BatchHistoryPage(QWidget):
         self.persisted_rows = tuple(tuple(row) for row in rows)
         self._render_rows()
 
+    @staticmethod
+    def _row_has_data(values: Sequence[object]) -> bool:
+        if len(values) < 5:
+            return False
+        for value in values[1:5]:
+            try:
+                if float(str(value).replace(",", "").replace(" ", "")) > 0:
+                    return True
+            except (TypeError, ValueError):
+                continue
+        return False
+
     def _render_rows(self) -> None:
         rows_by_batch: dict[str, Sequence[object]] = {}
         for values in self.persisted_rows:
-            if values:
+            if values and self._row_has_data(values):
                 rows_by_batch[str(values[0])] = values
         for values in self.live_rows:
-            if values and str(values[0]) not in rows_by_batch:
+            if (
+                values
+                and self._row_has_data(values)
+                and str(values[0]) not in rows_by_batch
+            ):
                 rows_by_batch[str(values[0])] = values
         rows = tuple(rows_by_batch.values())
         self.data_table.setRowCount(len(rows))

@@ -734,6 +734,89 @@ class DatabaseRepository:
             self._record_error(f"Could not finalize database batch: {exc}")
             return False
 
+    def discard_batch(self, batch_id: int) -> bool:
+        try:
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        """
+                        DELETE FROM sorting_results
+                        WHERE bean_id IN (
+                            SELECT bean_id FROM beans WHERE batch_id = %s
+                        )
+                        """,
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        """
+                        DELETE FROM moisture_results
+                        WHERE bean_id IN (
+                            SELECT bean_id FROM beans WHERE batch_id = %s
+                        )
+                        """,
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        """
+                        DELETE FROM nir_results
+                        WHERE bean_id IN (
+                            SELECT bean_id FROM beans WHERE batch_id = %s
+                        )
+                        """,
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        """
+                        DELETE FROM nir_scans
+                        WHERE bean_id IN (
+                            SELECT bean_id FROM beans WHERE batch_id = %s
+                        )
+                        """,
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        """
+                        DELETE FROM camera_classifications
+                        WHERE bean_id IN (
+                            SELECT bean_id FROM beans WHERE batch_id = %s
+                        )
+                        """,
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        "DELETE FROM beans WHERE batch_id = %s",
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        "DELETE FROM pricing_snapshots WHERE batch_id = %s",
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        "DELETE FROM batch_grades WHERE batch_id = %s",
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        "DELETE FROM weight_readings WHERE batch_id = %s",
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        "UPDATE system_events SET batch_id = NULL WHERE batch_id = %s",
+                        (batch_id,),
+                    )
+                    cursor.execute(
+                        "DELETE FROM batches WHERE batch_id = %s",
+                        (batch_id,),
+                    )
+                    connection.commit()
+                    self._clear_error()
+                    return True
+                finally:
+                    self._close_cursor(cursor)
+        except Exception as exc:
+            self._record_error(f"Could not discard database batch: {exc}")
+            return False
+
     def log_event(
         self,
         message: str,
@@ -803,6 +886,12 @@ class DatabaseRepository:
                         LEFT JOIN pricing_snapshots AS p
                           ON p.batch_id = b.batch_id
                         WHERE b.status <> 'ACTIVE'
+                          AND (
+                            b.item_count > 0
+                            OR b.good_bean_count > 0
+                            OR b.bad_bean_count > 0
+                            OR b.foreign_object_count > 0
+                          )
                         ORDER BY b.started_at DESC, b.batch_id DESC
                         """
                     )

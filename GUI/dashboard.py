@@ -1280,45 +1280,51 @@ class Dashboard(QWidget):
         batch_pns_score = self.pns_grade_scores.get(batch_grade, 0.0)
         self.total_pns_score += batch_pns_score
 
-        self.completed_batches.append(
-            {
-                "completed_at": datetime.now(),
-                "weight": self.current_batch_weight_grams,
-                "item_count": nir_confirmed_items,
-                "has_data": batch_has_data,
-                "good_count": self.nir_confirmed_good_bean_count,
-                "foreign_objects": self.batch_foreign_objects,
-                "moisture": (
-                    self.current_nir_moisture
-                    if self.current_nir_moisture is not None
-                    else None
-                ),
-                "pns_grade": batch_grade,
-                "pns_score": batch_pns_score,
-                "total_price": self.current_batch_total_price,
-                "grade_counts": dict(self.grade_counts),
-                "defect_counts": dict(self.defect_counts),
-            }
-        )
-        if self.database_batch_id is not None:
-            self.database.finalize_batch(
-                batch_id=self.database_batch_id,
-                item_count=self.total_bean_count,
-                good_count=self.good_bean_count,
-                bad_count=self.not_good_bean_count,
-                foreign_count=self.batch_foreign_objects,
-                weight_grams=self.current_batch_weight_grams,
-                good_weight_grams=self.good_batch_weight_grams,
-                average_moisture=(
-                    self.total_moisture_percent / self.moisture_sample_count
-                    if self.moisture_sample_count > 0
-                    else None
-                ),
-                total_price=self.current_batch_total_price,
-                pns_item_count=pns_item_count,
-                pns_grade=batch_grade,
-                pns_score=batch_pns_score,
+        if batch_has_data:
+            self.completed_batches.append(
+                {
+                    "completed_at": datetime.now(),
+                    "weight": self.current_batch_weight_grams,
+                    "item_count": nir_confirmed_items,
+                    "has_data": True,
+                    "good_count": self.nir_confirmed_good_bean_count,
+                    "foreign_objects": self.batch_foreign_objects,
+                    "moisture": (
+                        self.current_nir_moisture
+                        if self.current_nir_moisture is not None
+                        else None
+                    ),
+                    "pns_grade": batch_grade,
+                    "pns_score": batch_pns_score,
+                    "total_price": self.current_batch_total_price,
+                    "grade_counts": dict(self.grade_counts),
+                    "defect_counts": dict(self.defect_counts),
+                }
             )
+        if self.database_batch_id is not None:
+            if batch_has_data:
+                self.database.finalize_batch(
+                    batch_id=self.database_batch_id,
+                    item_count=self.total_bean_count,
+                    good_count=self.good_bean_count,
+                    bad_count=self.not_good_bean_count,
+                    foreign_count=self.batch_foreign_objects,
+                    weight_grams=self.current_batch_weight_grams,
+                    good_weight_grams=self.good_batch_weight_grams,
+                    average_moisture=(
+                        self.total_moisture_percent / self.moisture_sample_count
+                        if self.moisture_sample_count > 0
+                        else None
+                    ),
+                    total_price=self.current_batch_total_price,
+                    pns_item_count=pns_item_count,
+                    pns_grade=batch_grade,
+                    pns_score=batch_pns_score,
+                )
+            else:
+                discard_batch = getattr(self.database, "discard_batch", None)
+                if discard_batch is not None:
+                    discard_batch(self.database_batch_id)
 
         self.batch_completed.emit()
         self.update_all_batches_totals_display()
