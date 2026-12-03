@@ -33,6 +33,7 @@ from .camera_controls import (
 )
 from .quality import (
     QUALITY_CATEGORIES,
+    final_quality_category,
     is_foreign_object_category,
     normalize_quality_category,
     pns_grade_from_weighted_count,
@@ -390,6 +391,7 @@ class Dashboard(QWidget):
         self.nir_confirmed_good_bean_count = 0
         self.nir_confirmed_bad_bean_count = 0
         self.nir_confirmed_bean_results: dict[str, bool] = {}
+        self.final_quality_by_bean: dict[str, str] = {}
         self.batch_foreign_objects = 0
         self.grade_counts = {"A": 0, "B": 0, "C": 0}
         self.defect_counts = {
@@ -1128,6 +1130,7 @@ class Dashboard(QWidget):
                         self.rotation_quality_counts.clear()
                         self.rotation_quality_confidences.clear()
                         self.current_bean_camera_quality = None
+                        self.current_bean_foreign_object = False
                     elif message == "BEAN_READY_FOR_CLASSIFICATION":
                         self._handle_bean_ready_for_classification()
                     if message.startswith("IR_SENSOR_STATUS:"):
@@ -1302,6 +1305,7 @@ class Dashboard(QWidget):
         self.nir_confirmed_good_bean_count = 0
         self.nir_confirmed_bad_bean_count = 0
         self.nir_confirmed_bean_results.clear()
+        self.final_quality_by_bean.clear()
         self.grade_counts = {"A": 0, "B": 0, "C": 0}
         self.defect_counts = {key: 0 for key in self.defect_counts}
         self.good_batch_weight_grams = 0.0
@@ -1345,10 +1349,7 @@ class Dashboard(QWidget):
 
         self.total_batch_weight_grams += self.current_batch_weight_grams
         pns_item_count = self.good_bean_count
-        nir_confirmed_items = (
-            self.nir_confirmed_good_bean_count
-            + self.nir_confirmed_bad_bean_count
-        )
+        bean_count = self.good_bean_count + self.not_good_bean_count
 
         if self.current_nir_moisture is not None:
             self.total_moisture_percent += self.current_nir_moisture
@@ -1370,9 +1371,9 @@ class Dashboard(QWidget):
                 {
                     "completed_at": datetime.now(),
                     "weight": self.current_batch_weight_grams,
-                    "item_count": nir_confirmed_items,
+                    "item_count": bean_count,
                     "has_data": True,
-                    "good_count": self.nir_confirmed_good_bean_count,
+                    "good_count": self.good_bean_count,
                     "foreign_objects": self.batch_foreign_objects,
                     "moisture": (
                         self.current_nir_moisture
@@ -1390,7 +1391,7 @@ class Dashboard(QWidget):
             if batch_has_data:
                 self.database.finalize_batch(
                     batch_id=self.database_batch_id,
-                    item_count=self.total_bean_count,
+                    item_count=bean_count,
                     good_count=self.good_bean_count,
                     bad_count=self.not_good_bean_count,
                     foreign_count=self.batch_foreign_objects,
@@ -1825,6 +1826,12 @@ class Dashboard(QWidget):
             ),
             "moisture": self.current_nir_moisture,
             "quality": self.quality_value.text(),
+            "final_quality": final_quality_category(
+                self.current_bean_camera_quality
+                or self.quality_value.text(),
+                self.current_nir_classification,
+                is_foreign_object=self.current_bean_foreign_object,
+            ),
             "confidence": (
                 self.last_quality_confidence
                 if self.quality_value.text() != "UNDEFINED"
@@ -2369,7 +2376,11 @@ class Dashboard(QWidget):
                 candidates.append(
                     (
                         confidence,
-                        normalized or "UNDEFINED",
+                        (
+                            "FOREIGN"
+                            if is_foreign_object
+                            else normalized or "UNDEFINED"
+                        ),
                         is_foreign_object,
                     )
                 )
@@ -2491,11 +2502,10 @@ class Dashboard(QWidget):
                 {
                     "completed_at": now,
                     "item_count": (
-                        self.nir_confirmed_good_bean_count
-                        + self.nir_confirmed_bad_bean_count
+                        self.good_bean_count + self.not_good_bean_count
                     ),
                     "has_data": self._current_batch_has_data(),
-                    "good_count": self.nir_confirmed_good_bean_count,
+                    "good_count": self.good_bean_count,
                     "weight": self.current_batch_weight_grams,
                     "foreign_objects": self.batch_foreign_objects,
                     "total_price": self.current_batch_total_price,
@@ -2530,7 +2540,9 @@ class Dashboard(QWidget):
             total_value = float(database_totals["total_value"])
             if self.system_running:
                 batch_count += int(self._current_batch_has_data())
-                total_items += self.total_bean_count
+                total_items += (
+                    self.good_bean_count + self.not_good_bean_count
+                )
                 good_items += self.good_bean_count
                 bad_items += self.not_good_bean_count
                 total_weight += self.current_batch_weight_grams
@@ -2647,7 +2659,9 @@ class Dashboard(QWidget):
 
         is_good = quality == "GOOD"
         is_foreign_object = (
-            self.current_bean_foreign_object or quality == "UNDEFINED"
+            self.current_bean_foreign_object
+            or is_foreign_object_category(quality)
+            or quality == "UNDEFINED"
         )
         if is_good:
             command = "SORT_GOOD\n"
@@ -2679,10 +2693,7 @@ class Dashboard(QWidget):
                 self.database_bean_ids[self.current_bean_id] = bean_id
         self._update_nir_confirmed_bean_totals()
         if is_good:
-            self.good_bean_count += 1
-            self.total_good_bean_count += 1
-            self.grade_counts["A"] += 1
-            self.total_item_count += 1
+            self.final_quality_by_bean[self.current_bean_id] = "PENDING"
         elif is_foreign_object:
             self.total_foreign_objects += 1
             self.batch_foreign_objects += 1
@@ -2690,6 +2701,7 @@ class Dashboard(QWidget):
                 str(self.batch_foreign_objects)
             )
         else:
+            self.final_quality_by_bean[self.current_bean_id] = quality
             self.not_good_bean_count += 1
             self.total_item_count += 1
             if quality in self.defect_counts:
@@ -2712,7 +2724,7 @@ class Dashboard(QWidget):
         if (
             self.total_bean_count <= 0
             or self.current_bean_id == "0" * 12
-            or camera_quality in {"", "UNDEFINED"}
+            or camera_quality != "GOOD"
             or self.current_bean_foreign_object
             or nir_classification in {"", "UNAVAILABLE"}
         ):
@@ -2734,6 +2746,59 @@ class Dashboard(QWidget):
         else:
             self.nir_confirmed_bad_bean_count += 1
         self.nir_confirmed_bean_results[self.current_bean_id] = is_good
+        return True
+
+    def _apply_nir_final_quality(self) -> bool:
+        if (
+            self.current_bean_camera_quality != "GOOD"
+            or self.current_bean_foreign_object
+        ):
+            return False
+
+        nir_quality = normalize_quality_category(
+            self.current_nir_classification
+        )
+        if self.current_nir_classification == "UNAVAILABLE":
+            nir_quality = "GOOD"
+        if nir_quality not in {"GOOD", "MOLDY", "SLATY"}:
+            return False
+
+        bean_id = self.current_bean_id
+        previous_quality = self.final_quality_by_bean.get(bean_id, "PENDING")
+        if previous_quality == nir_quality:
+            return False
+
+        if previous_quality == "PENDING":
+            self.total_item_count += 1
+        elif previous_quality == "GOOD":
+            self.good_bean_count = max(0, self.good_bean_count - 1)
+            self.total_good_bean_count = max(
+                0,
+                self.total_good_bean_count - 1,
+            )
+            self.grade_counts["A"] = max(0, self.grade_counts["A"] - 1)
+        else:
+            self.not_good_bean_count = max(
+                0,
+                self.not_good_bean_count - 1,
+            )
+            self.grade_counts["B"] = max(0, self.grade_counts["B"] - 1)
+            if previous_quality in self.defect_counts:
+                self.defect_counts[previous_quality] = max(
+                    0,
+                    self.defect_counts[previous_quality] - 1,
+                )
+
+        if nir_quality == "GOOD":
+            self.good_bean_count += 1
+            self.total_good_bean_count += 1
+            self.grade_counts["A"] += 1
+        else:
+            self.not_good_bean_count += 1
+            self.grade_counts["B"] += 1
+            self.defect_counts[nir_quality] += 1
+
+        self.final_quality_by_bean[bean_id] = nir_quality
         return True
 
     @staticmethod
@@ -2758,6 +2823,20 @@ class Dashboard(QWidget):
         self.current_nir_spectra = [list(scan) for scan in spectra]
         self.current_nir_classification = "UNAVAILABLE"
         self.current_nir_confidence = None
+        if (
+            self.current_bean_camera_quality != "GOOD"
+            or self.current_bean_foreign_object
+        ):
+            self.system_log_received.emit(
+                "NIR classification ignored: only camera-GOOD beans "
+                "are eligible for NIR inspection."
+            )
+            self.current_nir_spectra = []
+            self.current_nir_classification = None
+            self.current_nir_confidence = None
+            self.emit_bean_data_update()
+            return
+
         if self.nir_classifier is None:
             error = self.nir_model_error or "NIR model is not loaded."
             self.system_log_received.emit(
@@ -2788,44 +2867,61 @@ class Dashboard(QWidget):
                 self.nir_classification_changed.emit("UNAVAILABLE", 0.0)
                 command = "NIR_CLASS_UNAVAILABLE\n"
             else:
-                is_good = prediction.label.strip().casefold() == "good"
-                command = (
-                    "NIR_CLASS_GOOD\n"
-                    if is_good
-                    else "NIR_CLASS_NOT_GOOD\n"
-                )
-                self.nir_classification_changed.emit(
-                    prediction.label.upper(),
-                    prediction.confidence * 100.0,
-                )
-                self.current_nir_classification = prediction.label.upper()
-                self.current_nir_confidence = prediction.confidence
-                self.system_log_received.emit(
-                    f"NIR AI classified bean as {prediction.label.upper()} "
-                    f"({prediction.confidence * 100.0:.1f}% confidence)."
-                )
-                if not is_good:
-                    self.current_nir_moisture = None
-                elif self.nir_moisture_predictor is None:
-                    error = (
-                        self.nir_moisture_model_error
-                        or "NIR moisture model is not loaded."
-                    )
+                nir_quality = normalize_quality_category(prediction.label)
+                if nir_quality not in {"GOOD", "MOLDY", "SLATY"}:
                     self.system_log_received.emit(
-                        f"NIR moisture estimation unavailable: {error}"
+                        "NIR classification unavailable: model returned "
+                        f"unsupported category {prediction.label!r}."
                     )
+                    self.nir_classification_changed.emit(
+                        "UNAVAILABLE",
+                        0.0,
+                    )
+                    command = "NIR_CLASS_UNAVAILABLE\n"
                 else:
-                    try:
-                        self.current_nir_moisture = (
-                            self.nir_moisture_predictor.predict(spectra)
+                    is_good = nir_quality == "GOOD"
+                    command = (
+                        "NIR_CLASS_GOOD\n"
+                        if is_good
+                        else "NIR_CLASS_NOT_GOOD\n"
+                    )
+                    self.nir_classification_changed.emit(
+                        nir_quality,
+                        prediction.confidence * 100.0,
+                    )
+                    self.current_nir_classification = nir_quality
+                    self.current_nir_confidence = prediction.confidence
+                    self.system_log_received.emit(
+                        f"NIR AI classified bean as {nir_quality} "
+                        f"({prediction.confidence * 100.0:.1f}% confidence)."
+                    )
+                    if not is_good:
+                        self.current_nir_moisture = None
+                    elif self.nir_moisture_predictor is None:
+                        error = (
+                            self.nir_moisture_model_error
+                            or "NIR moisture model is not loaded."
                         )
-                    except Exception as exc:
                         self.system_log_received.emit(
-                            f"NIR moisture prediction failed: {exc}"
+                            f"NIR moisture estimation unavailable: {error}"
                         )
+                    else:
+                        try:
+                            self.current_nir_moisture = (
+                                self.nir_moisture_predictor.predict(spectra)
+                            )
+                        except Exception as exc:
+                            self.system_log_received.emit(
+                                f"NIR moisture prediction failed: {exc}"
+                            )
 
-        if self._update_nir_confirmed_bean_totals():
+        nir_totals_updated = self._update_nir_confirmed_bean_totals()
+        final_quality_updated = self._apply_nir_final_quality()
+        if nir_totals_updated or final_quality_updated:
+            if final_quality_updated:
+                self.update_quality_totals_display()
             self.update_all_batches_totals_display()
+
         if self.database_batch_id is not None:
             bean_id = self.database_bean_ids.get(self.current_bean_id)
             if bean_id is None:
@@ -2856,21 +2952,6 @@ class Dashboard(QWidget):
                 "NIR classification result was not sent to the Arduino."
             )
             return
-        if (
-            command == "NIR_CLASS_NOT_GOOD\n"
-            and self.current_bean_camera_quality == "GOOD"
-        ):
-            self.good_bean_count = max(0, self.good_bean_count - 1)
-            self.not_good_bean_count += 1
-            self.total_good_bean_count = max(
-                0,
-                self.total_good_bean_count - 1,
-            )
-            self.grade_counts["A"] = max(0, self.grade_counts["A"] - 1)
-            self.grade_counts["B"] += 1
-            self.update_quality_totals_display()
-            self.update_all_batches_totals_display()
-            self.emit_bean_data_update()
 
     def _reject_unclassified_bean(self) -> None:
         if not self.awaiting_bean_classification:

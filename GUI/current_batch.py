@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from .pricing import PricingSettingsPage
 from .quality import (
     QUALITY_CATEGORIES,
+    final_quality_category,
     is_foreign_object_category,
     moisture_content_classification,
     moisture_grade_from_percentage,
@@ -101,6 +102,7 @@ class BeanDataSheetPage(QWidget):
             "EXTERNAL CONFIDENCE",
             "INTERNAL CLASSIFICATION",
             "INTERNAL CONFIDENCE",
+            "FINAL CLASSIFICATION",
         ),
         "Moisture Content Sample": (
             "GOOD BEAN ID",
@@ -591,7 +593,7 @@ class BeanDataSheetPage(QWidget):
         grid.setHorizontalSpacing(0)
         grid.setVerticalSpacing(20)
         grid.setColumnStretch(0, 1)
-        for column in range(1, 5):
+        for column in range(1, 6):
             grid.setColumnStretch(column, 1)
 
         def make_header(text: str, object_name: str) -> QLabel:
@@ -621,6 +623,13 @@ class BeanDataSheetPage(QWidget):
             3,
             1,
             2,
+        )
+        grid.addWidget(
+            make_header("FINAL", "bean_sheet_group_header"),
+            0,
+            5,
+            2,
+            1,
         )
         for column, text in enumerate(
             ("CLASSIFICATION", "CONFIDENCE", "CLASSIFICATION", "CONFIDENCE"),
@@ -1341,6 +1350,13 @@ class BeanDataSheetPage(QWidget):
             record_metrics["is_foreign_object"] = bool(
                 getattr(dashboard, "current_bean_foreign_object", False)
             )
+        record_metrics["final_quality"] = final_quality_category(
+            record_metrics.get("quality"),
+            record_metrics.get("nir_classification"),
+            is_foreign_object=bool(
+                record_metrics.get("is_foreign_object")
+            ),
+        )
         explicit_batch_number = _to_float(metrics.get("batch_number"))
         if explicit_batch_number is not None and explicit_batch_number >= 0:
             provided_batch_number = int(explicit_batch_number)
@@ -1456,7 +1472,10 @@ class BeanDataSheetPage(QWidget):
 
         # PNS grade and bean count are scoped to this measured batch.
         history_rows = self._pns_sample_rows()
-        batch_bean_count = len(current_records)
+        batch_bean_count = sum(
+            not self._record_is_foreign_object(record)
+            for record in current_records
+        )
         quality_counts = self._quality_counts(current_records)
         reported_good_count = _to_float(metrics.get("good_bean_count"))
         reported_bad_count = _to_float(
@@ -1678,16 +1697,26 @@ class BeanDataSheetPage(QWidget):
             == "GOOD"
         )
 
-    def _bean_sample_rows(self) -> list[tuple[str, str, str, str, str]]:
+    def _bean_sample_rows(
+        self,
+    ) -> list[tuple[str, str, str, str, str, str]]:
         records = [
             record
             for (batch_number, _), record in self.bean_records.items()
-            if batch_number == self.batch_number
+            if (
+                batch_number == self.batch_number
+                and not self._record_is_foreign_object(record)
+            )
         ]
-        rows: list[tuple[str, str, str, str, str]] = []
+        rows: list[tuple[str, str, str, str, str, str]] = []
         for record in records:
             confidence = _to_float(record.get("confidence"))
             nir_confidence = _to_float(record.get("nir_confidence"))
+            final_quality = final_quality_category(
+                record.get("quality"),
+                record.get("nir_classification"),
+                is_foreign_object=bool(record.get("is_foreign_object")),
+            )
             rows.append((
                 record["bean_id"],
                 record["quality"],
@@ -1698,6 +1727,7 @@ class BeanDataSheetPage(QWidget):
                     if nir_confidence is None
                     else f"{nir_confidence * 100:.1f}%"
                 ),
+                final_quality or "",
             ))
         return rows
 
@@ -1710,7 +1740,10 @@ class BeanDataSheetPage(QWidget):
         rows: list[tuple[Any, ...]] = []
         for batch_number, records in batches.items():
             counts = self._quality_counts(records)
-            bean_count = len(records)
+            bean_count = sum(
+                not BeanDataSheetPage._record_is_foreign_object(record)
+                for record in records
+            )
             weight = next(
                 (
                     r.get("batch_weight_grams")
@@ -1789,14 +1822,12 @@ class BeanDataSheetPage(QWidget):
             "FOREIGN": 0,
         }
         for record in records:
-            if (
-                record.get("is_foreign_object")
-                or is_foreign_object_category(record.get("quality"))
-            ):
+            if BeanDataSheetPage._record_is_foreign_object(record):
                 counts["FOREIGN"] += 1
                 continue
-            quality = BeanDataSheetPage._filter_category_name(
-                record.get("quality")
+            quality = final_quality_category(
+                record.get("quality"),
+                record.get("nir_classification"),
             )
             if quality == "GOOD":
                 counts["GOOD"] += 1
@@ -1807,6 +1838,13 @@ class BeanDataSheetPage(QWidget):
             elif quality in QUALITY_CATEGORIES:
                 counts["DEFECTIVE"] += 1
         return counts
+
+    @staticmethod
+    def _record_is_foreign_object(record: Mapping[str, Any]) -> bool:
+        return bool(
+            record.get("is_foreign_object")
+            or is_foreign_object_category(record.get("quality"))
+        )
 
     @staticmethod
     def _format_weight(weight: float | None) -> str:

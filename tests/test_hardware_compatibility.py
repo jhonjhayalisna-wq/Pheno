@@ -58,6 +58,7 @@ from GUI.dashboard import Dashboard
 from GUI.main_window import MainWindow
 from GUI.pricing import PricingSettingsPage
 from GUI.quality import (
+    final_quality_category,
     normalize_quality_category,
     pns_grade_from_weighted_count,
 )
@@ -708,23 +709,23 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
         dashboard.awaiting_bean_classification = True
         self.assertTrue(dashboard._send_bean_sort_command("GOOD"))
-        self.assertEqual(dashboard.bean_count_value.text(), "1")
+        self.assertEqual(dashboard.bean_count_value.text(), "0")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "0")
 
         dashboard.awaiting_bean_classification = True
         self.assertTrue(dashboard._send_bean_sort_command("MOLDY"))
-        self.assertEqual(dashboard.bean_count_value.text(), "2")
+        self.assertEqual(dashboard.bean_count_value.text(), "1")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "0")
 
         dashboard.awaiting_bean_classification = True
         dashboard._reject_unclassified_bean()
-        self.assertEqual(dashboard.bean_count_value.text(), "2")
+        self.assertEqual(dashboard.bean_count_value.text(), "1")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "1")
 
         dashboard.awaiting_bean_classification = True
         dashboard.current_bean_foreign_object = True
         self.assertTrue(dashboard._send_bean_sort_command("UNDEFINED"))
-        self.assertEqual(dashboard.bean_count_value.text(), "2")
+        self.assertEqual(dashboard.bean_count_value.text(), "1")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "2")
         self.assertEqual(
             commands,
@@ -1412,6 +1413,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.write_arduino_command = lambda _command: True
         self.assertTrue(dashboard._send_bean_sort_command("UNDEFINED"))
         self.assertEqual(dashboard.foreign_object_count_value.text(), "1")
+        self.assertEqual(dashboard.bean_count_value.text(), "0")
 
         dashboard.set_ir_sample_active(True)
         self.assertEqual(dashboard.foreign_object_count_value.text(), "0")
@@ -2438,6 +2440,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         dashboard.total_bean_count = 1
         dashboard.quality_value.setText("GOOD")
+        dashboard.current_bean_camera_quality = "GOOD"
         bean_data_sheet.view_sensor_button.click()
 
         self.assertIsNotNone(dashboard.nir_classifier)
@@ -2606,6 +2609,10 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard.nir_moisture_predictor = SimpleNamespace(
             predict=lambda spectra: predictor_calls.append(spectra) or 7.0
         )
+        dashboard.current_bean_camera_quality = "GOOD"
+        dashboard.current_bean_id = f"{date.today():%Y%m%d}0001"
+        dashboard.total_bean_count = 1
+        dashboard.good_bean_count = 0
         dashboard.nir_sample_spectra = [[1.0] * 18 for _ in range(3)]
         with patch.object(
             dashboard,
@@ -2730,6 +2737,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             bean_data_page.update_dashboard_metrics
         )
         dashboard.system_running = True
+        dashboard.database = SimpleNamespace(enabled=False)
         dashboard.nir_classifier = FakeClassifier()
         dashboard.total_bean_count = 1
         dashboard.bean_id_sequence = 1
@@ -2743,7 +2751,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             )
         )
         dashboard.current_bean_camera_quality = "GOOD"
-        dashboard.good_bean_count = 1
+        dashboard.good_bean_count = 0
         dashboard.update_all_batches_totals_display()
         self.assertEqual(dashboard.total_good_bean_value.text(), "0")
         self.assertEqual(dashboard.total_bad_bean_value.text(), "0")
@@ -2773,6 +2781,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(commands, [b"NIR_CLASS_NOT_GOOD\n"])
         self.assertEqual(dashboard.good_bean_count, 0)
         self.assertEqual(dashboard.not_good_bean_count, 1)
+        self.assertEqual(dashboard.defect_counts["MOLDY"], 1)
         self.assertEqual(dashboard.total_good_bean_value.text(), "0")
         self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
         self.assertEqual(bean_data_page.good_bean_count_value.text(), "0")
@@ -2802,6 +2811,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(bean_data_page.data_table.item(0, 3).text(), "MOLDY")
         self.assertEqual(bean_data_page.data_table.item(0, 4).text(), "90.0%")
+        self.assertEqual(bean_data_page.data_table.item(0, 5).text(), "MOLDY")
 
         dashboard.ir_batch_active = True
         self.assertTrue(dashboard.update_total_bean_count("BEAN_COUNT: 2"))
@@ -2818,14 +2828,18 @@ class HardwareCompatibilityTests(unittest.TestCase):
         bean_data_page.deleteLater()
         dashboard.close()
 
-    def test_all_batches_totals_wait_for_nir_and_follow_nir_override(self):
+    def test_camera_defect_is_final_without_nir_inspection(self):
+        prediction_calls = []
+
         class FakeClassifier:
             @staticmethod
             def predict(_spectra):
+                prediction_calls.append(True)
                 return SimpleNamespace(label="good", confidence=0.92)
 
         dashboard = Dashboard()
         self.addCleanup(dashboard.close)
+        dashboard.database = SimpleNamespace(enabled=False)
         dashboard.system_running = True
         dashboard.total_bean_count = 1
         dashboard.current_bean_id = f"{date.today():%Y%m%d}0001"
@@ -2839,7 +2853,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
         self.assertTrue(dashboard._send_bean_sort_command("MOLDY"))
         self.assertEqual(dashboard.total_good_bean_value.text(), "0")
-        self.assertEqual(dashboard.total_bad_bean_value.text(), "0")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
+        self.assertEqual(dashboard.defect_counts["MOLDY"], 1)
 
         dashboard.nir_classifier = FakeClassifier()
         dashboard.nir_sample_spectra = [
@@ -2848,8 +2863,45 @@ class HardwareCompatibilityTests(unittest.TestCase):
         ]
         dashboard._classify_nir_sample()
 
-        self.assertEqual(dashboard.total_good_bean_value.text(), "1")
-        self.assertEqual(dashboard.total_bad_bean_value.text(), "0")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "0")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
+        self.assertEqual(dashboard.defect_counts["MOLDY"], 1)
+        self.assertEqual(prediction_calls, [])
+
+    def test_camera_good_nir_slatty_counts_as_final_slaty(self):
+        class FakeClassifier:
+            @staticmethod
+            def predict(_spectra):
+                return SimpleNamespace(label="slatty", confidence=0.92)
+
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        dashboard.database = SimpleNamespace(enabled=False)
+        dashboard.system_running = True
+        dashboard.total_bean_count = 1
+        dashboard.current_bean_id = f"{date.today():%Y%m%d}0001"
+        dashboard.awaiting_bean_classification = True
+        dashboard.arduino_serial = SimpleNamespace(
+            is_open=True,
+            write=lambda _command: None,
+            close=lambda: None,
+        )
+        dashboard.write_arduino_command = lambda _command: True
+
+        self.assertTrue(dashboard._send_bean_sort_command("GOOD"))
+        dashboard.nir_classifier = FakeClassifier()
+        dashboard.nir_sample_spectra = [
+            [1.0] * len(WAVELENGTHS)
+            for _ in range(3)
+        ]
+        dashboard._classify_nir_sample()
+
+        self.assertEqual(dashboard.good_bean_count, 0)
+        self.assertEqual(dashboard.not_good_bean_count, 1)
+        self.assertEqual(dashboard.defect_counts["SLATY"], 1)
+        self.assertEqual(dashboard.final_quality_by_bean[
+            dashboard.current_bean_id
+        ], "SLATY")
 
     def test_admin_nir_analysis_displays_and_plots_firmware_scan_values(self):
         dashboard = FakeDashboard()
@@ -2967,6 +3019,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         dashboard = Dashboard()
         self.addCleanup(dashboard.close)
         dashboard.total_bean_count = 1
+        dashboard.current_bean_camera_quality = "GOOD"
         dashboard.nir_sample_spectra = [
             [float(index + 1) for index in range(len(WAVELENGTHS))]
             for _ in range(3)
@@ -5013,7 +5066,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertTrue(table.showGrid())
         self.assertEqual(table.item(0, 1).text(), "GOOD")
         self.assertEqual(table.item(0, 2).text(), "84.0%")
-        self.assertEqual(table.columnCount(), 5)
+        self.assertEqual(table.columnCount(), 6)
         self.assertEqual(table.item(0, 3).text(), "")
         self.assertEqual(table.item(0, 4).text(), "")
         self.assertNotIn("PNS Grade Sample", page.table_tabs)
@@ -5752,8 +5805,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
             {"quality": "BROKEN"},
             {"quality": "GERMINATED"},
             {"quality": "DOUBLE"},
-            {"quality": "MOLDY"},
-            {"quality": "SLATY"},
+            {"quality": "GOOD", "nir_classification": "MOLDY"},
+            {"quality": "GOOD", "nir_classification": "SLATTY"},
             {"quality": "UNDEFINED", "is_foreign_object": True},
         ]
 
@@ -5767,6 +5820,59 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "FOREIGN": 1,
             },
         )
+
+    def test_foreign_objects_are_excluded_from_current_bean_count(self):
+        page = BeanDataSheetPage()
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "bean-1",
+                "bean_count": 1,
+                "batch_number": 1,
+                "quality": "GOOD",
+                "nir_classification": "GOOD",
+            }
+        )
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "foreign-1",
+                "bean_count": 2,
+                "batch_number": 1,
+                "quality": "FOREIGN",
+                "is_foreign_object": True,
+            }
+        )
+
+        self.assertEqual(page.current_bean_count, 1)
+        self.assertEqual(page.data_table.rowCount(), 1)
+        self.assertEqual(
+            BeanDataSheetPage._quality_counts(
+                list(page.bean_records.values())
+            )["FOREIGN"],
+            1,
+        )
+        page.deleteLater()
+
+    def test_batch_finalization_excludes_foreign_objects_from_bean_total(self):
+        dashboard = Dashboard()
+        self.addCleanup(dashboard.close)
+        finalized = []
+        dashboard.database = SimpleNamespace(
+            enabled=False,
+            finalize_batch=lambda **values: finalized.append(values),
+        )
+        dashboard.database_batch_id = 42
+        dashboard.total_bean_count = 4
+        dashboard.good_bean_count = 1
+        dashboard.not_good_bean_count = 2
+        dashboard.batch_foreign_objects = 1
+
+        dashboard._finalize_batch_totals()
+
+        self.assertEqual(finalized[0]["item_count"], 3)
+        self.assertEqual(finalized[0]["good_count"], 1)
+        self.assertEqual(finalized[0]["bad_count"], 2)
+        self.assertEqual(finalized[0]["foreign_count"], 1)
+        self.assertEqual(dashboard.completed_batches[0]["item_count"], 3)
 
     def test_batch_history_uses_four_digit_database_batch_number(self):
         with patch("GUI.batch_history.DatabaseRepository") as repository:
@@ -5813,6 +5919,23 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_quality_normalization_recognizes_slaty_beans(self):
         self.assertEqual(normalize_quality_category("slaty beans"), "SLATY")
+        self.assertEqual(normalize_quality_category("slatty"), "SLATY")
+        self.assertEqual(
+            final_quality_category("GOOD", "MOLDY"),
+            "MOLDY",
+        )
+        self.assertEqual(
+            final_quality_category("BROKEN", "GOOD"),
+            "BROKEN",
+        )
+        self.assertEqual(
+            final_quality_category(
+                "FOREIGN OBJECT",
+                "GOOD",
+                is_foreign_object=True,
+            ),
+            "FOREIGN",
+        )
 
     def test_admin_panel_reuses_dashboard_and_denies_subadmin_account_creation(self):
         session = AdminSession()

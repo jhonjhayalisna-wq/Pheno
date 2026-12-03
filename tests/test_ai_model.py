@@ -466,7 +466,7 @@ class AiModelIntegrationTests(unittest.TestCase):
                 self.cls = [class_id]
 
         class FakeResult:
-            names = {0: "good", 1: "foreign object"}
+            names = {0: "good", 1: "FOREIGN"}
             boxes = [FakeBox(0.9, 0), FakeBox(0.4, 1)]
 
         with patch(
@@ -478,7 +478,7 @@ class AiModelIntegrationTests(unittest.TestCase):
 
         self.assertEqual(
             dashboard.update_quality_from_ai_result(FakeResult()),
-            "UNDEFINED",
+            "FOREIGN",
         )
         self.assertEqual(dashboard.last_quality_confidence, 0.4)
         dashboard.arduino_timer.stop()

@@ -352,7 +352,7 @@ class DatabaseRepositoryTests(unittest.TestCase):
                 return (2, 31, 14, 11, 6, 12500.5, 930.25)
 
             def fetchall(self):
-                if "GROUP BY c.quality" in self.query:
+                if "GROUP BY final_quality" in self.query:
                     return [("GOOD", 14), ("MOLDY", 7), ("UNDEFINED", 6)]
                 if "GROUP BY g.pns_grade" in self.query:
                     return [("A", 2), ("B", 1), (None, 3)]
@@ -378,6 +378,8 @@ class DatabaseRepositoryTests(unittest.TestCase):
 
         self.assertIn("b.item_count > 0", queries[0])
         self.assertIn("COALESCE(SUM(b.total_price), 0)", queries[0])
+        self.assertIn("LEFT JOIN nir_results AS nir", queries[1])
+        self.assertIn("GROUP BY final_quality", queries[1])
         self.assertEqual(
             totals,
             {
@@ -490,7 +492,10 @@ class DatabaseRepositoryTests(unittest.TestCase):
         query = connection.fake_cursor.query
         self.assertIn("JOIN beans AS bean", query)
         self.assertIn("JOIN camera_classifications AS c", query)
-        self.assertIn("c.quality", query)
+        self.assertIn("LEFT JOIN nir_results AS nir", query)
+        self.assertIn("UPPER(c.quality) = 'GOOD'", query)
+        self.assertIn("UPPER(nir.classification) = 'SLATTY'", query)
+        self.assertIn("GROUP BY final_quality", query)
         self.assertIn("b.batch_id = %s", query)
         self.assertEqual(connection.fake_cursor.parameters, (42,))
         self.assertEqual(counts, {"MOLDY": 2, "SLATY": 1})

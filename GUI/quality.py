@@ -81,7 +81,28 @@ def normalize_quality_category(raw_name: object) -> str | None:
     normalized = re.sub(r"-BEANS?$", "", normalized)
     if normalized == "INSECT-DAMAGE":
         normalized = "INSECT-DAMAGED"
+    elif normalized == "SLATTY":
+        normalized = "SLATY"
     return normalized if normalized in QUALITY_CATEGORIES else None
+
+
+def final_quality_category(
+    camera_quality: object,
+    nir_quality: object = None,
+    *,
+    is_foreign_object: bool = False,
+) -> str | None:
+    if is_foreign_object or is_foreign_object_category(camera_quality):
+        return "FOREIGN"
+
+    camera_category = normalize_quality_category(camera_quality)
+    if camera_category is None or camera_category != "GOOD":
+        return camera_category
+
+    nir_category = normalize_quality_category(nir_quality)
+    if nir_category in {"MOLDY", "SLATY"}:
+        return nir_category
+    return "GOOD"
 
 
 def is_foreign_object_category(raw_name: object) -> bool:
@@ -91,4 +112,4 @@ def is_foreign_object_category(raw_name: object) -> bool:
         str(raw_name).strip().upper(),
     )
     normalized = re.sub(r"[\s_]+", "-", normalized)
-    return normalized == "FOREIGN-OBJECT"
+    return normalized in {"FOREIGN", "FOREIGN-OBJECT"}

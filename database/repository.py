@@ -988,14 +988,26 @@ class DatabaseRepository:
                 try:
                     cursor.execute(
                         """
-                        SELECT c.quality, COUNT(*)
+                        SELECT CASE
+                                 WHEN UPPER(c.quality) = 'GOOD'
+                                   AND UPPER(nir.classification) = 'SLATTY'
+                                 THEN 'SLATY'
+                                 WHEN UPPER(c.quality) = 'GOOD'
+                                   AND UPPER(nir.classification)
+                                     IN ('MOLDY', 'SLATY')
+                                 THEN UPPER(nir.classification)
+                                 ELSE UPPER(c.quality)
+                               END AS final_quality,
+                               COUNT(*)
                         FROM batches AS b
                         JOIN beans AS bean ON bean.batch_id = b.batch_id
                         JOIN camera_classifications AS c
                           ON c.bean_id = bean.bean_id
+                        LEFT JOIN nir_results AS nir
+                          ON nir.bean_id = bean.bean_id
                         WHERE b.status <> 'ACTIVE'
                           AND b.batch_id = %s
-                        GROUP BY c.quality
+                        GROUP BY final_quality
                         """,
                         (batch_id,),
                     )
@@ -1070,13 +1082,25 @@ class DatabaseRepository:
                     }
                     cursor.execute(
                         f"""
-                        SELECT c.quality, COUNT(*)
+                        SELECT CASE
+                                 WHEN UPPER(c.quality) = 'GOOD'
+                                   AND UPPER(nir.classification) = 'SLATTY'
+                                 THEN 'SLATY'
+                                 WHEN UPPER(c.quality) = 'GOOD'
+                                   AND UPPER(nir.classification)
+                                     IN ('MOLDY', 'SLATY')
+                                 THEN UPPER(nir.classification)
+                                 ELSE UPPER(c.quality)
+                               END AS final_quality,
+                               COUNT(*)
                         FROM batches AS b
                         JOIN beans AS bean ON bean.batch_id = b.batch_id
                         JOIN camera_classifications AS c
                           ON c.bean_id = bean.bean_id
+                        LEFT JOIN nir_results AS nir
+                          ON nir.bean_id = bean.bean_id
                         WHERE {" AND ".join(conditions)}
-                        GROUP BY c.quality
+                        GROUP BY final_quality
                         """,
                         tuple(parameters),
                     )

@@ -244,7 +244,7 @@ class CameraControlTests(unittest.TestCase):
         )
         self.assertEqual(displayed_pixmap.width() * 16, displayed_pixmap.height() * 9)
 
-    def test_camera_marks_unknown_class_as_undefined(self):
+    def test_camera_preserves_foreign_object_classification(self):
         class FakeBox:
             def __init__(self, class_id):
                 self.conf = [0.9]
@@ -264,9 +264,9 @@ class CameraControlTests(unittest.TestCase):
         for _ in range(3):
             page.update_detection(result)
 
-        self.assertEqual(page.final_result, "UNDEFINED")
+        self.assertEqual(page.final_result, "FOREIGN")
         page.set_final_result("FOREIGN OBJECT")
-        self.assertEqual(page.final_result, "UNDEFINED")
+        self.assertEqual(page.final_result, "FOREIGN")
 
     def test_camera_prioritizes_low_confidence_foreign_object(self):
         class FakeBox:
@@ -284,7 +284,7 @@ class CameraControlTests(unittest.TestCase):
 
         detection = page.select_detection(FakeResult())
 
-        self.assertEqual(detection[1], "UNDEFINED")
+        self.assertEqual(detection[1], "FOREIGN")
         self.assertEqual(detection[0], 0.4)
 
     def test_admin_camera_preview_rotates_to_portrait_orientation(self):

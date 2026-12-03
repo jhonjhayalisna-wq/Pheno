@@ -878,7 +878,9 @@ class CameraPage(QWidget):
         normalized = normalize_quality_category(result)
         if normalized is not None:
             self.final_result = normalized
-        elif str(result).strip().upper() in ("UNDEFINED", "FOREIGN OBJECT"):
+        elif is_foreign_object_category(result):
+            self.final_result = "FOREIGN"
+        elif str(result).strip().upper() == "UNDEFINED":
             self.final_result = "UNDEFINED"
         else:
             self.final_result = "NO DETECTION"
@@ -904,10 +906,15 @@ class CameraPage(QWidget):
                 raw_name = str(class_id)
             normalized = normalize_quality_category(raw_name)
             is_foreign_object = is_foreign_object_category(raw_name)
+            label = (
+                "FOREIGN"
+                if is_foreign_object
+                else normalized or "UNDEFINED"
+            )
             candidates.append(
                 (
                     confidence,
-                    normalized or "UNDEFINED",
+                    label,
                     box,
                     is_foreign_object,
                 )
