@@ -1361,7 +1361,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(
             bean_data_page.spectral_bean_id_value.text(),
-            dashboard.current_bean_id,
+            "",
         )
 
         dashboard.stop_system()
@@ -2823,7 +2823,11 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(next_record["quality"], "UNDEFINED")
         self.assertEqual(
             bean_data_page.spectral_quality_value.text(),
-            "",
+            "MOLDY",
+        )
+        self.assertEqual(
+            bean_data_page.spectral_bean_id_value.text(),
+            current_bean_id,
         )
         bean_data_page.deleteLater()
         dashboard.close()
@@ -4424,6 +4428,92 @@ class HardwareCompatibilityTests(unittest.TestCase):
         )
         page.deleteLater()
 
+    def test_view_sensor_values_wait_for_results_persist_and_clear_on_stop(self):
+        page = BeanDataSheetPage()
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "bean-1",
+                "bean_count": 1,
+                "quality": "GOOD",
+            }
+        )
+        self.assertEqual(
+            (
+                page.spectral_moisture_value.text(),
+                page.spectral_quality_value.text(),
+                page.spectral_confidence_value.text(),
+                page.spectral_bean_id_value.text(),
+            ),
+            ("", "", "", ""),
+        )
+
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "bean-1",
+                "bean_count": 1,
+                "nir_classification": "GOOD",
+                "nir_confidence": 0.875,
+                "moisture": 6.5,
+            }
+        )
+        expected_values = ("6.50%", "GOOD", "87.5%", "bean-1")
+        self.assertEqual(
+            (
+                page.spectral_moisture_value.text(),
+                page.spectral_quality_value.text(),
+                page.spectral_confidence_value.text(),
+                page.spectral_bean_id_value.text(),
+            ),
+            expected_values,
+        )
+
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "bean-2",
+                "bean_count": 2,
+                "quality": "GOOD",
+            }
+        )
+        self.assertEqual(
+            (
+                page.spectral_moisture_value.text(),
+                page.spectral_quality_value.text(),
+                page.spectral_confidence_value.text(),
+                page.spectral_bean_id_value.text(),
+            ),
+            expected_values,
+        )
+
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "bean-2",
+                "bean_count": 2,
+                "nir_classification": "MOLDY",
+                "nir_confidence": 0.9,
+            }
+        )
+        self.assertEqual(
+            (
+                page.spectral_moisture_value.text(),
+                page.spectral_quality_value.text(),
+                page.spectral_confidence_value.text(),
+                page.spectral_bean_id_value.text(),
+            ),
+            ("N/A", "MOLDY", "90.0%", "bean-2"),
+        )
+
+        page.clear_spectral_response()
+        self.assertEqual(
+            (
+                page.spectral_moisture_value.text(),
+                page.spectral_quality_value.text(),
+                page.spectral_confidence_value.text(),
+                page.spectral_bean_id_value.text(),
+            ),
+            ("", "", "", ""),
+        )
+        page.deleteLater()
+
     def test_bean_data_sensor_result_labels_are_above_value_boxes(self):
         page = BeanDataSheetPage()
         labels = page.findChildren(
@@ -4721,6 +4811,15 @@ class HardwareCompatibilityTests(unittest.TestCase):
         admin_nir_page = NIRAnalysisPage()
         self.addCleanup(admin_nir_page.close)
         window.admin_panel = SimpleNamespace(nir_page=admin_nir_page)
+        window.bean_data_sheet_page.update_dashboard_metrics(
+            {
+                "bean_id": "bean-1",
+                "bean_count": 1,
+                "nir_classification": "GOOD",
+                "nir_confidence": 0.9,
+                "moisture": 6.5,
+            }
+        )
 
         scan_line = " | ".join(
             f"{wavelength}nm: {index + 1:.2f}"
@@ -4743,6 +4842,15 @@ class HardwareCompatibilityTests(unittest.TestCase):
         stop_system.assert_called_once_with()
         self.assertEqual(bean_sheet_series.count(), 0)
         self.assertEqual(admin_series.count(), 0)
+        self.assertEqual(
+            (
+                window.bean_data_sheet_page.spectral_moisture_value.text(),
+                window.bean_data_sheet_page.spectral_quality_value.text(),
+                window.bean_data_sheet_page.spectral_confidence_value.text(),
+                window.bean_data_sheet_page.spectral_bean_id_value.text(),
+            ),
+            ("", "", "", ""),
+        )
         self.assertTrue(
             all(reading.value is None for reading in admin_nir_page.readings)
         )
@@ -4897,7 +5005,7 @@ class HardwareCompatibilityTests(unittest.TestCase):
             }
         )
 
-        self.assertEqual(page.spectral_moisture_value.text(), "")
+        self.assertEqual(page.spectral_moisture_value.text(), "N/A")
         self.assertEqual(page.average_moisture_content_value.text(), "")
         page.show_table("Moisture Content Sample")
         self.assertEqual(page.data_table.rowCount(), 0)

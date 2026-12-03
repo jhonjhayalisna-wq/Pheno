@@ -1167,6 +1167,10 @@ class BeanDataSheetPage(QWidget):
 
     def clear_spectral_response(self) -> None:
         self.spectrum_chart.clear()
+        self.spectral_moisture_value.clear()
+        self.spectral_quality_value.clear()
+        self.spectral_confidence_value.clear()
+        self.spectral_bean_id_value.clear()
 
     def update_pricing_summary(
         self,
@@ -1315,28 +1319,31 @@ class BeanDataSheetPage(QWidget):
             metrics.get("nir_classification") or ""
         ).strip()
         moisture = _to_float(metrics.get("moisture"))
-        self.spectral_moisture_value.setText(
-            ""
-            if moisture is None
-            or nir_classification.upper() != "GOOD"
-            else f"{moisture:.2f}%"
-        )
-        self.spectral_quality_value.setText(
-            nir_classification.upper()
-            if nir_classification.upper() != "UNAVAILABLE"
-            else ""
-        )
         nir_confidence = _to_float(metrics.get("nir_confidence"))
-        self.spectral_confidence_value.setText(
-            ""
-            if nir_confidence is None
-            else f"{nir_confidence * 100:.1f}%"
-        )
         bean_id = metrics.get("bean_id")
         bean_id_text = str(bean_id or "").strip()
-        self.spectral_bean_id_value.setText(
-            "" if bean_id_text == "0" * 12 else bean_id_text
-        )
+        if (
+            bean_id_text
+            and bean_id_text != "0" * 12
+            and nir_classification
+        ):
+            self.spectral_moisture_value.setText(
+                f"{moisture:.2f}%"
+                if moisture is not None
+                and nir_classification.upper() == "GOOD"
+                else "N/A"
+            )
+            self.spectral_quality_value.setText(
+                "N/A"
+                if nir_classification.upper() == "UNAVAILABLE"
+                else nir_classification.upper()
+            )
+            self.spectral_confidence_value.setText(
+                "N/A"
+                if nir_confidence is None
+                else f"{nir_confidence * 100:.1f}%"
+            )
+            self.spectral_bean_id_value.setText(bean_id_text)
         bean_count = int(_to_float(metrics.get("bean_count")) or 0)
         record_metrics = dict(metrics)
         dashboard = self.sender()
