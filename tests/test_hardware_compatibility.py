@@ -701,7 +701,21 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
     def test_ir_classification_counts_beans_and_foreign_objects_separately(self):
         dashboard = Dashboard()
-        dashboard.arduino_serial = SimpleNamespace(is_open=True)
+        self.addCleanup(dashboard.close)
+        bean_data_page = BeanDataSheetPage()
+        self.addCleanup(bean_data_page.deleteLater)
+        dashboard.bean_data_updated.connect(
+            bean_data_page.update_dashboard_metrics
+        )
+        dashboard.database = SimpleNamespace(enabled=False)
+        dashboard.system_running = True
+        dashboard.total_bean_count = 1
+        dashboard.current_bean_id = f"{date.today():%Y%m%d}0001"
+        dashboard.arduino_serial = SimpleNamespace(
+            is_open=True,
+            write=lambda _command: None,
+            close=lambda: None,
+        )
         commands = []
         dashboard.write_arduino_command = (
             lambda command: commands.append(command) or True
@@ -709,24 +723,32 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
         dashboard.awaiting_bean_classification = True
         self.assertTrue(dashboard._send_bean_sort_command("GOOD"))
-        self.assertEqual(dashboard.bean_count_value.text(), "0")
+        self.assertEqual(dashboard.bean_count_value.text(), "1")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "1")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "0")
+        self.assertEqual(bean_data_page.good_bean_count_value.text(), "1")
+        self.assertEqual(bean_data_page.bad_bean_count_value.text(), "0")
+        self.assertEqual(bean_data_page._pns_sample_rows()[0][3:5], (1, 0))
 
         dashboard.awaiting_bean_classification = True
         self.assertTrue(dashboard._send_bean_sort_command("MOLDY"))
-        self.assertEqual(dashboard.bean_count_value.text(), "1")
+        self.assertEqual(dashboard.bean_count_value.text(), "2")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "0")
 
         dashboard.awaiting_bean_classification = True
         dashboard._reject_unclassified_bean()
-        self.assertEqual(dashboard.bean_count_value.text(), "1")
+        self.assertEqual(dashboard.bean_count_value.text(), "2")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "1")
 
         dashboard.awaiting_bean_classification = True
         dashboard.current_bean_foreign_object = True
         self.assertTrue(dashboard._send_bean_sort_command("UNDEFINED"))
-        self.assertEqual(dashboard.bean_count_value.text(), "1")
+        self.assertEqual(dashboard.bean_count_value.text(), "2")
         self.assertEqual(dashboard.foreign_object_count_value.text(), "2")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "1")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
+        self.assertEqual(dashboard.foreign_objects_value.text(), "2")
         self.assertEqual(
             commands,
             [
@@ -2040,8 +2062,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
 
         self.assertEqual(dashboard.batches_processed_value.text(), "2")
         self.assertEqual(dashboard.total_weight_value.text(), "175.00")
-        self.assertEqual(dashboard.total_good_bean_value.text(), "3")
-        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "4")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "2")
         self.assertEqual(dashboard.foreign_objects_value.text(), "2")
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "2")
         self.assertEqual(
@@ -2062,8 +2084,8 @@ class HardwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(len(dashboard.completed_batches), 2)
         self.assertEqual(dashboard.batches_processed_value.text(), "2")
         self.assertEqual(dashboard.total_weight_value.text(), "175.00")
-        self.assertEqual(dashboard.total_good_bean_value.text(), "3")
-        self.assertEqual(dashboard.total_bad_bean_value.text(), "1")
+        self.assertEqual(dashboard.total_good_bean_value.text(), "4")
+        self.assertEqual(dashboard.total_bad_bean_value.text(), "2")
         self.assertEqual(dashboard.foreign_objects_value.text(), "2")
         self.assertEqual(dashboard.defect_count_labels["MOLDY"].text(), "2")
         for period in ("TODAY", "THIS WEEK", "ALL TIME"):
@@ -5820,6 +5842,39 @@ class HardwareCompatibilityTests(unittest.TestCase):
             {**metrics, "good_bean_count": 121}
         )
         self.assertEqual(page.pns_grade_value.text(), "C")
+        page.deleteLater()
+
+    def test_current_batch_counts_use_records_when_dashboard_counts_are_zero(
+        self,
+    ):
+        page = BeanDataSheetPage()
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "good-bean",
+                "bean_count": 1,
+                "batch_number": 1,
+                "quality": "GOOD",
+                "nir_classification": "GOOD",
+                "good_bean_count": 0,
+                "not_good_bean_count": 0,
+            }
+        )
+        self.assertEqual(page.good_bean_count_value.text(), "1")
+        self.assertEqual(page.bad_bean_count_value.text(), "0")
+
+        page.update_dashboard_metrics(
+            {
+                "bean_id": "bad-bean",
+                "bean_count": 2,
+                "batch_number": 1,
+                "quality": "MOLDY",
+                "good_bean_count": 0,
+                "not_good_bean_count": 0,
+            }
+        )
+        self.assertEqual(page.good_bean_count_value.text(), "1")
+        self.assertEqual(page.bad_bean_count_value.text(), "1")
+        self.assertEqual(page._pns_sample_rows()[0][3:5], (1, 1))
         page.deleteLater()
 
     def test_current_batch_pns_score_and_price_use_good_bean_count(self):

@@ -2693,7 +2693,11 @@ class Dashboard(QWidget):
                 self.database_bean_ids[self.current_bean_id] = bean_id
         self._update_nir_confirmed_bean_totals()
         if is_good:
-            self.final_quality_by_bean[self.current_bean_id] = "PENDING"
+            self.final_quality_by_bean[self.current_bean_id] = "GOOD"
+            self.good_bean_count += 1
+            self.total_good_bean_count += 1
+            self.total_item_count += 1
+            self.grade_counts["A"] += 1
         elif is_foreign_object:
             self.total_foreign_objects += 1
             self.batch_foreign_objects += 1

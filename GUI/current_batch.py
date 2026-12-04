@@ -1488,18 +1488,44 @@ class BeanDataSheetPage(QWidget):
         reported_bad_count = _to_float(
             metrics.get("not_good_bean_count")
         )
-        good_bean_count = (
+        reported_good_count_value = (
             int(reported_good_count)
-            if (
-                reported_good_count is not None
-                and reported_bad_count is not None
-                and reported_good_count >= 0
-                and reported_bad_count >= 0
-                and reported_good_count.is_integer()
-                and reported_bad_count.is_integer()
-            )
-            else quality_counts["GOOD"]
+            if reported_good_count is not None
+            and reported_good_count >= 0
+            and reported_good_count.is_integer()
+            else None
         )
+        reported_bad_count_value = (
+            int(reported_bad_count)
+            if reported_bad_count is not None
+            and reported_bad_count >= 0
+            and reported_bad_count.is_integer()
+            else None
+        )
+        reported_counts_are_valid = (
+            reported_good_count_value is not None
+            and reported_bad_count_value is not None
+        )
+        recorded_bad_count = (
+            quality_counts["MOLDY"]
+            + quality_counts["SLATY"]
+            + quality_counts["DEFECTIVE"]
+        )
+        if (
+            reported_good_count_value is not None
+            and reported_bad_count_value is not None
+        ):
+            good_bean_count = max(
+                reported_good_count_value,
+                quality_counts["GOOD"],
+            )
+            bad_bean_count = max(
+                reported_bad_count_value,
+                recorded_bad_count,
+            )
+        else:
+            good_bean_count = quality_counts["GOOD"]
+            bad_bean_count = recorded_bad_count
         pns_grade = (
             pns_grade_from_weighted_count(
                 good_bean_count,
@@ -1563,21 +1589,11 @@ class BeanDataSheetPage(QWidget):
             else f"{displayed_moisture_average:.2f}%"
         )
         if (
-            reported_good_count is not None
-            and reported_bad_count is not None
-            and reported_good_count >= 0
-            and reported_bad_count >= 0
-            and reported_good_count.is_integer()
-            and reported_bad_count.is_integer()
+            reported_counts_are_valid
         ):
-            self.good_bean_count_value.setText(str(int(reported_good_count)))
-            self.bad_bean_count_value.setText(str(int(reported_bad_count)))
+            self.good_bean_count_value.setText(str(good_bean_count))
+            self.bad_bean_count_value.setText(str(bad_bean_count))
         elif current_records:
-            bad_bean_count = (
-                quality_counts["MOLDY"]
-                + quality_counts["SLATY"]
-                + quality_counts["DEFECTIVE"]
-            )
             self.bad_bean_count_value.setText(str(bad_bean_count))
             self.good_bean_count_value.setText(str(quality_counts["GOOD"]))
         else:
